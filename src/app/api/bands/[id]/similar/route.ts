@@ -14,6 +14,12 @@ export async function GET(
     }
 
     const supabase = createApiClient();
+    
+    // ✅ CORRECTION : Vérifier que le client Supabase a bien été initialisé
+    if (!supabase) {
+      console.error('[Similar Bands] Client Supabase non initialisé (vérifiez les variables d\'environnement)');
+      return NextResponse.json({ error: 'Configuration Supabase manquante' }, { status: 500 });
+    }
 
     // 1. Récupérer le MBID du groupe actuel dans Supabase
     const { data: currentBand, error: bandError } = await supabase
@@ -30,17 +36,15 @@ export async function GET(
     // 2. Interroger l'API ListenBrainz Labs pour les artistes similaires
     const algorithm = 'session_based_days_7500_session_300_contribution_5_threshold_10_limit_100_filter_True_skip_30';
     const listenBrainzUrl = `https://labs.api.listenbrainz.org/similar-artists?artist_mbids=${currentBand.mbid}&algorithm=${algorithm}`;
-    
     const response = await fetch(listenBrainzUrl);
-    
+
     if (!response.ok) {
       console.error(`[Similar Bands] Erreur ListenBrainz: ${response.status}`);
       return NextResponse.json({ similar: [] });
     }
 
     const lbData = await response.json();
-    
-    // ✅ CORRECTION : L'API retourne un tableau. On prend le premier élément pour accéder à similar_artists
+    // ✅ L'API retourne un tableau. On prend le premier élément pour accéder à similar_artists
     const similarArtists = lbData[0]?.similar_artists || [];
 
     if (similarArtists.length === 0) {
@@ -80,7 +84,6 @@ export async function GET(
     // 5. Formater la réponse pour le frontend
     const formattedSimilar = similarArtists.map((artist: any) => {
       const cataloged = catalogedMap.get(artist.artist_mbid);
-      
       return {
         name: artist.name,
         match: artist.score || 0, // Le score ListenBrainz est déjà un entier significatif
