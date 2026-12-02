@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { useMemo } from 'react';
-import { useSimilarBands } from '@/api/hooks'; // Assure-toi que ce hook pointe vers la bonne route
+import { useSimilarBands } from '@/api/hooks';
 import type { Genre, Recommendation } from '@/types/api';
 import Loader from '@/components/ui/Loader';
 
@@ -23,7 +23,6 @@ interface Props {
   };
 }
 
-// 🆕 Type enrichi avec résolution Supabase (Parfaitement compatible avec la réponse ListenBrainz + Supabase)
 interface ResolvedSimilarBand {
   name: string;
   match: number;
@@ -36,10 +35,8 @@ interface ResolvedSimilarBand {
 }
 
 export default function GraphClient({ sourceBand }: Props) {
-  // Ce hook doit appeler: /api/bands/${sourceBand.band_id}/similar
   const { data, isLoading, error } = useSimilarBands(sourceBand.band_id);
 
-  // 🆕 Transformation enrichie avec vrais IDs Supabase
   const { recommendations, stats } = useMemo(() => {
     if (!data?.similar || data.similar.length === 0) {
       return { recommendations: [] as Recommendation[], stats: { total: 0, cataloged: 0 } };
@@ -49,7 +46,6 @@ export default function GraphClient({ sourceBand }: Props) {
     const cataloged = similar.filter((s) => s.is_cataloged).length;
     
     const recommendations: Recommendation[] = similar.map((artist, index) => ({
-      // ✅ Vrai ID Supabase si trouvé, sinon ID temporaire négatif (pour les non-catalogués si tu décides de les afficher)
       band_id: artist.band_id ?? -(index + 1),
       name: artist.name,
       genre: (artist.genre as Genre) || sourceBand.genre,
@@ -74,7 +70,7 @@ export default function GraphClient({ sourceBand }: Props) {
       <div className="metal-card p-8 text-center">
         <div className="text-5xl mb-3">⚠️</div>
         <h3 className="font-serif text-xl mb-2 text-metal-rust">Analyse indisponible</h3>
-        <p className="text-gray-400">Le service de recommandation est temporairement indisponible.</p>
+        <p className="text-gray-400">Le service ListenBrainz est temporairement indisponible.</p>
       </div>
     );
   }
@@ -92,12 +88,10 @@ export default function GraphClient({ sourceBand }: Props) {
     );
   }
 
-  // 🆕 Pourcentage de couverture
   const coveragePercent = Math.round((stats.cataloged / stats.total) * 100);
 
   return (
     <div className="space-y-4">
-      {/* 🆕 Indicateur de source + couverture DB */}
       <div className="flex flex-wrap items-center justify-center gap-3 text-xs">
         <div className="flex items-center gap-2 text-gray-500">
           <span>🎯</span>
@@ -122,7 +116,6 @@ export default function GraphClient({ sourceBand }: Props) {
         </div>
       </div>
 
-      {/* 🆕 Légende des nœuds */}
       {stats.cataloged < stats.total && (
         <div className="flex items-center justify-center gap-4 text-[10px] text-gray-500">
           <div className="flex items-center gap-1.5">
@@ -136,7 +129,6 @@ export default function GraphClient({ sourceBand }: Props) {
         </div>
       )}
 
-      {/* Graphe interactif */}
       <SimilarityGraph
         sourceBand={{
           id: sourceBand.band_id,
