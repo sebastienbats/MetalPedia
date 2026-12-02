@@ -25,6 +25,20 @@ export interface BandDetailResponse {
 }
 
 // ═══════════════════════════════════════════════════════════
+// 🆕 TYPE ENRICHI POUR LES GROUPES SIMILAIRES (avec résolution Supabase)
+// ═══════════════════════════════════════════════════════════
+export interface SimilarBand {
+  name: string;
+  match: number;
+  image_url: string | null;
+  url: string | null;
+  band_id: number | null;
+  country?: string;
+  genre?: string;
+  is_cataloged: boolean;
+}
+
+// ═══════════════════════════════════════════════════════════
 // HOOKS DE RECHERCHE
 // ═══════════════════════════════════════════════════════════
 
@@ -87,13 +101,6 @@ export function useBandDetails(
 // 🆕 HOOKS AUDIO & SIMILARITÉ
 // ═══════════════════════════════════════════════════════════
 
-export interface SimilarBand {
-  name: string;
-  match: number;
-  image_url: string | null;
-  url: string | null;
-}
-
 /**
  * Récupère les métriques audio d'un groupe (AcousticBrainz + fallback Last.fm)
  * Cache 1h (données stables pour un groupe donné)
@@ -116,7 +123,7 @@ export function useAudioFeatures(
 }
 
 /**
- * Récupère les groupes similaires via Last.fm artist.getSimilar
+ * Récupère les groupes similaires via l'endpoint Next.js (qui croise Last.fm + Supabase)
  * Cache 1h (données stables)
  */
 export function useSimilarBands(
