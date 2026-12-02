@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { useMemo } from 'react';
-import { useSimilarBands } from '@/api/hooks';
+import { useSimilarBands } from '@/api/hooks'; // Assure-toi que ce hook pointe vers la bonne route
 import type { Genre, Recommendation } from '@/types/api';
 import Loader from '@/components/ui/Loader';
 
@@ -23,7 +23,7 @@ interface Props {
   };
 }
 
-// 🆕 Type enrichi avec résolution Supabase
+// 🆕 Type enrichi avec résolution Supabase (Parfaitement compatible avec la réponse ListenBrainz + Supabase)
 interface ResolvedSimilarBand {
   name: string;
   match: number;
@@ -36,6 +36,7 @@ interface ResolvedSimilarBand {
 }
 
 export default function GraphClient({ sourceBand }: Props) {
+  // Ce hook doit appeler: /api/bands/${sourceBand.band_id}/similar
   const { data, isLoading, error } = useSimilarBands(sourceBand.band_id);
 
   // 🆕 Transformation enrichie avec vrais IDs Supabase
@@ -45,13 +46,13 @@ export default function GraphClient({ sourceBand }: Props) {
     }
 
     const similar = data.similar as ResolvedSimilarBand[];
-    const cataloged = similar.filter(s => s.is_cataloged).length;
-
+    const cataloged = similar.filter((s) => s.is_cataloged).length;
+    
     const recommendations: Recommendation[] = similar.map((artist, index) => ({
-      // ✅ Vrai ID Supabase si trouvé, sinon ID temporaire négatif
+      // ✅ Vrai ID Supabase si trouvé, sinon ID temporaire négatif (pour les non-catalogués si tu décides de les afficher)
       band_id: artist.band_id ?? -(index + 1),
       name: artist.name,
-      genre: artist.genre || sourceBand.genre,
+      genre: (artist.genre as Genre) || sourceBand.genre,
       genre_pillar: undefined,
       country: artist.country || 'Unknown',
       similarity_score: artist.match,
@@ -65,7 +66,7 @@ export default function GraphClient({ sourceBand }: Props) {
   }, [data, sourceBand.genre]);
 
   if (isLoading) {
-    return <Loader text="Analyse des similarités via Last.fm..." />;
+    return <Loader text="Analyse des similarités via ListenBrainz..." />;
   }
 
   if (error) {
@@ -73,7 +74,7 @@ export default function GraphClient({ sourceBand }: Props) {
       <div className="metal-card p-8 text-center">
         <div className="text-5xl mb-3">⚠️</div>
         <h3 className="font-serif text-xl mb-2 text-metal-rust">Analyse indisponible</h3>
-        <p className="text-gray-400">Le service Last.fm est temporairement indisponible.</p>
+        <p className="text-gray-400">Le service de recommandation est temporairement indisponible.</p>
       </div>
     );
   }
@@ -84,7 +85,7 @@ export default function GraphClient({ sourceBand }: Props) {
         <div className="text-5xl mb-3">🔍</div>
         <h3 className="font-serif text-xl mb-2 text-metal-rust">Aucun groupe similaire</h3>
         <p className="text-gray-400">
-          Last.fm n'a pas identifié de groupes similaires pour{' '}
+          ListenBrainz n'a pas identifié de groupes similaires pour{' '}
           <span className="text-metal-fire font-semibold">{sourceBand.name}</span>.
         </p>
       </div>
@@ -102,7 +103,6 @@ export default function GraphClient({ sourceBand }: Props) {
           <span>🎯</span>
           <span>{stats.total} groupes similaires</span>
         </div>
-        
         <div className="flex items-center gap-2 text-gray-500">
           <span>📚</span>
           <span>
@@ -110,16 +110,15 @@ export default function GraphClient({ sourceBand }: Props) {
             /{stats.total} catalogués ({coveragePercent}%)
           </span>
         </div>
-
         <div 
           className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border"
           style={{
-            color: '#d63031',
-            borderColor: '#d6303160',
-            backgroundColor: '#d6303115',
+            color: '#1db954', // Vert ListenBrainz
+            borderColor: '#1db95460',
+            backgroundColor: '#1db95415',
           }}
         >
-          Source : Last.fm
+          Source : ListenBrainz
         </div>
       </div>
 
