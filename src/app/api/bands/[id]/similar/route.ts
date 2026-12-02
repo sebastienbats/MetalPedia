@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/supabase.ts'; // ⚠️ Ajuste le chemin vers ton client Supabase si nécessaire
+import { createClient } from '@/lib/supabase.ts'; // ⚠️ Ajuste le chemin vers ton client Supabase si nécessaire
 import { NextResponse } from 'next/server';
 
 export async function GET(
