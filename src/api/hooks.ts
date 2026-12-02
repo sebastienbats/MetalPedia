@@ -123,7 +123,8 @@ export function useAudioFeatures(
 }
 
 /**
- * Récupère les groupes similaires via l'endpoint Next.js (qui croise Last.fm + Supabase)
+ * Récupère les groupes similaires via l'endpoint Next.js 
+ * (qui croise ListenBrainz + Supabase pour la résolution des IDs)
  * Cache 1h (données stables)
  */
 export function useSimilarBands(
@@ -138,7 +139,7 @@ export function useSimilarBands(
       return res.json();
     },
     enabled: !!bandId,
-    staleTime: 60 * 60 * 1000,
+    staleTime: 60 * 60 * 1000, // 1h (données stables)
     ...options,
   });
 }
