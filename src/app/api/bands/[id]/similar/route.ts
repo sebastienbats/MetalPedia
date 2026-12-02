@@ -13,7 +13,7 @@ export async function GET(
       return NextResponse.json({ error: 'ID invalide' }, { status: 400 });
     }
 
-    const supabase = createClient();
+    const supabase = createApiClient();
 
     // 1. Récupérer le MBID du groupe actuel dans Supabase
     const { data: currentBand, error: bandError } = await supabase
