@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { useMemo } from 'react';
-import { useSimilarBands } from '@/api/hooks';
+import { useSimilarBands, type SimilarStatus } from '@/api/hooks';
 import type { Genre, Recommendation } from '@/types/api';
 import Loader from '@/components/ui/Loader';
 
@@ -40,8 +40,20 @@ interface ResolvedSimilarBand {
   is_cataloged: boolean;
 }
 
+/** Message humain pour chaque état dégradé (Phase 3). */
+const DEGRADED_MESSAGES: Record<string, string> = {
+  'degraded-timeout': 'ListenBrainz a mis trop de temps à répondre.',
+  'degraded-rate-limit':
+    'ListenBrainz limite temporairement les requêtes. Réessayez dans quelques instants.',
+  'degraded-upstream': 'ListenBrainz a renvoyé une erreur.',
+  'degraded-network': 'Impossible de joindre ListenBrainz.',
+};
+
 export default function GraphClient({ sourceBand }: Props) {
-  const { data, isLoading, error } = useSimilarBands(sourceBand.band_id);
+  const { data, isLoading, error, refetch, isFetching } = useSimilarBands(sourceBand.band_id);
+
+  const status: SimilarStatus = data?.status ?? 'unknown';
+  const isDegraded = status.startsWith('degraded');
 
   const { recommendations, stats } = useMemo(() => {
     if (!data?.similar || data.similar.length === 0) {
@@ -78,19 +90,57 @@ export default function GraphClient({ sourceBand }: Props) {
       <div className="metal-card p-8 text-center">
         <div className="text-5xl mb-3">⚠️</div>
         <h3 className="font-serif text-xl mb-2 text-metal-rust">Analyse indisponible</h3>
-        <p className="text-gray-400">Le service ListenBrainz est temporairement indisponible.</p>
+        <p className="text-gray-400 mb-5">Le service de similarité n’a pas répondu correctement.</p>
+        <button
+          onClick={() => refetch()}
+          disabled={isFetching}
+          className="metal-button disabled:opacity-50"
+        >
+          {isFetching ? 'Nouvelle tentative…' : '↻ Réessayer'}
+        </button>
+      </div>
+    );
+  }
+
+  // ── État dégradé : panne Labs distinguée d'un vrai "aucun résultat" ──
+  if (isDegraded) {
+    return (
+      <div className="metal-card p-8 text-center">
+        <div className="text-5xl mb-3">📡</div>
+        <h3 className="font-serif text-xl mb-2 text-metal-rust">
+          Service de similarité indisponible
+        </h3>
+        <p className="text-gray-400 mb-5">
+          {DEGRADED_MESSAGES[status] ?? 'Le service de similarité est temporairement indisponible.'}
+        </p>
+        <button
+          onClick={() => refetch()}
+          disabled={isFetching}
+          className="metal-button disabled:opacity-50"
+        >
+          {isFetching ? 'Nouvelle tentative…' : '↻ Réessayer'}
+        </button>
       </div>
     );
   }
 
   if (recommendations.length === 0) {
+    const noMbid = status === 'empty-no-mbid';
     return (
       <div className="metal-card p-8 text-center">
         <div className="text-5xl mb-3">🔍</div>
         <h3 className="font-serif text-xl mb-2 text-metal-rust">Aucun groupe similaire</h3>
         <p className="text-gray-400">
-          ListenBrainz n'a pas identifié de groupes similaires pour{' '}
-          <span className="text-metal-fire font-semibold">{sourceBand.name}</span>.
+          {noMbid ? (
+            <>
+              Ce groupe n’a pas d’identifiant MusicBrainz, nécessaire au calcul des similarités.
+            </>
+          ) : (
+            <>
+              ListenBrainz n’a pas identifié de groupes similaires pour{' '}
+              <span className="text-metal-fire font-semibold">{sourceBand.name}</span>.
+            </>
+          )}
         </p>
       </div>
     );
