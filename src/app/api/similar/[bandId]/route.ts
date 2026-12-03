@@ -1,8 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 
-// Cache ISR : 1 heure (les similarités ListenBrainz sont stables)
-export const revalidate = 3600;
+// ═══════════════════════════════════════════════════════════
+// PHASE 3 — Durcissement de l'appel ListenBrainz Labs
+// ═══════════════════════════════════════════════════════════
+// ⚠️ Pas de `export const revalidate` ici : il mettrait en cache
+//    les réponses dégradées (panne LB) au niveau route.
+//    Le cache est géré à deux niveaux :
+//    1. Data Cache Next sur le fetch LB (next.revalidate = 7j, partagé)
+//    2. Cache-Control par réponse (s-maxage si OK, no-store si dégradé)
+// ═══════════════════════════════════════════════════════════
+
+const DEFAULT_ALGORITHM =
+  'session_based_days_7500_session_300_contribution_5_threshold_10_limit_100_filter_True_skip_30';
+
+const LB_TIMEOUT_MS = 8000;
+const MBID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const CACHE_OK = 'public, s-maxage=3600, stale-while-revalidate=7200';
+const CACHE_EMPTY = 'public, s-maxage=600, stale-while-revalidate=1200';
+const CACHE_DEGRADED = 'no-store';
 
 // ═══════════════════════════════════════════════════════════
 // TYPES
@@ -11,7 +28,7 @@ export const revalidate = 3600;
 interface LBSimilarArtist {
   artist_mbid: string;
   name: string;
-  score?: number; // compteur brut de co-occurrences (non borné)
+  score?: number;
 }
 
 interface LBResponseRow {
@@ -45,7 +62,7 @@ interface ResolvedBandInfo {
 
 interface ResolvedSimilarBand {
   name: string;
-  match: number; // ✅ normalisé 0–1
+  match: number;
   image_url: string | null;
   url: string | null;
   band_id: number | null;
@@ -54,8 +71,24 @@ interface ResolvedSimilarBand {
   is_cataloged: boolean;
 }
 
-const DEFAULT_ALGORITHM =
-  'session_based_days_7500_session_300_contribution_5_threshold_10_limit_100_filter_True_skip_30';
+type SimilarStatus =
+  | 'ok'
+  | 'empty-no-mbid'
+  | 'empty-upstream'
+  | 'degraded-timeout'
+  | 'degraded-rate-limit'
+  | 'degraded-upstream'
+  | 'degraded-network';
+
+interface LBFetchResult {
+  artists: LBSimilarArtist[];
+  status: SimilarStatus;
+  retryAfter?: string | null;
+}
+
+// ═══════════════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════════════
 
 function clamp01(n: number): number {
   if (!Number.isFinite(n)) return 0;
@@ -72,11 +105,34 @@ function toResolvedInfo(band: CatalogBand): ResolvedBandInfo {
   };
 }
 
+/** Réponse JSON avec en-tête de diagnostic + cache adapté au statut. */
+function respond(
+  similar: ResolvedSimilarBand[],
+  status: SimilarStatus,
+  extraHeaders?: Record<string, string>
+) {
+  const cache =
+    status === 'ok'
+      ? CACHE_OK
+      : status.startsWith('degraded')
+        ? CACHE_DEGRADED
+        : CACHE_EMPTY;
+
+  return NextResponse.json(
+    { similar },
+    {
+      headers: {
+        'Cache-Control': cache,
+        'X-Similar-Status': status,
+        ...extraHeaders,
+      },
+    }
+  );
+}
+
 // ═══════════════════════════════════════════════════════════
 // RÉSOLUTION BATCH PAR NOM (fallback insensible à la casse)
 // ═══════════════════════════════════════════════════════════
-// ⚠️ Supabase ne supporte PAS .in('lower(name)', ...)
-// On utilise .or() avec ilike. En cas de doublons, on garde le plus populaire.
 async function resolveBandIds(names: string[]): Promise<Map<string, ResolvedBandInfo>> {
   const result = new Map<string, ResolvedBandInfo>();
   const uniqueNames = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
@@ -100,7 +156,6 @@ async function resolveBandIds(names: string[]): Promise<Map<string, ResolvedBand
     const rows = (data ?? []) as CatalogBand[];
     if (rows.length === 0) return result;
 
-    // Regrouper par nom (lowercase) et garder le plus populaire
     const byName = new Map<string, CatalogBand>();
     for (const band of rows) {
       const key = band.name.toLowerCase();
@@ -113,7 +168,6 @@ async function resolveBandIds(names: string[]): Promise<Map<string, ResolvedBand
     for (const [key, band] of byName) {
       result.set(key, toResolvedInfo(band));
     }
-
     return result;
   } catch (err) {
     console.error('[Similar] Exception in resolveBandIds:', err);
@@ -122,9 +176,9 @@ async function resolveBandIds(names: string[]): Promise<Map<string, ResolvedBand
 }
 
 // ═══════════════════════════════════════════════════════════
-// FETCH LISTENBRAINS LABS (similar-artists)
+// FETCH LISTENBRAINS LABS — durci (Phase 3)
 // ═══════════════════════════════════════════════════════════
-async function fetchListenBrainzSimilar(mbid: string): Promise<LBSimilarArtist[]> {
+async function fetchListenBrainzSimilar(mbid: string): Promise<LBFetchResult> {
   const algorithm = process.env.LB_SIMILAR_ALGORITHM ?? DEFAULT_ALGORITHM;
   const url =
     `https://labs.api.listenbrainz.org/similar-artists` +
@@ -132,7 +186,7 @@ async function fetchListenBrainzSimilar(mbid: string): Promise<LBSimilarArtist[]
     `&algorithm=${encodeURIComponent(algorithm)}`;
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+  const timer = setTimeout(() => controller.abort(), LB_TIMEOUT_MS);
 
   try {
     const res = await fetch(url, {
@@ -143,24 +197,48 @@ async function fetchListenBrainzSimilar(mbid: string): Promise<LBSimilarArtist[]
           'MetalExplorer/1.0 (ListenBrainz similarity integration)',
         Accept: 'application/json',
       },
-      next: { revalidate: 60 * 60 * 24 * 7 }, // dataset stable → cache 7j
+      // Data Cache partagé : le dataset LB est stable, on le garde 7 jours.
+      // En cas d'échec de revalidation, Next sert la valeur stale précédente.
+      next: { revalidate: 60 * 60 * 24 * 7 },
     });
 
+    // ── 429 : rate-limit → dégradé, non caché, on relaie Retry-After ──
+    if (res.status === 429) {
+      const retryAfter = res.headers.get('Retry-After');
+      console.warn(`[Similar][RATE-LIMIT] 429 pour MBID ${mbid} — Retry-After: ${retryAfter ?? 'n/a'}`);
+      return { artists: [], status: 'degraded-rate-limit', retryAfter };
+    }
+
+    // ── 404 : souvent un algorithme obsolète (drift du dataset) ──
+    if (res.status === 404) {
+      console.warn(`[Similar][DRIFT] 404 pour MBID ${mbid} — algorithme "${algorithm}" probablement obsolète`);
+      return { artists: [], status: 'degraded-upstream' };
+    }
+
+    // ── Autres erreurs HTTP (5xx, etc.) → dégradé, non caché ──
     if (!res.ok) {
-      console.warn(`[Similar] ListenBrainz HTTP ${res.status} pour MBID ${mbid}`);
-      return [];
+      console.warn(`[Similar][UPSTREAM] HTTP ${res.status} pour MBID ${mbid}`);
+      return { artists: [], status: 'degraded-upstream' };
     }
 
     const data = (await res.json()) as LBResponseRow[];
     const artists = Array.isArray(data) ? data[0]?.similar_artists ?? [] : [];
 
+    // ── 200 mais vide : possible drift ou groupe de niche ──
     if (artists.length === 0) {
-      console.warn(`[Similar] Dataset vide pour MBID ${mbid} (algo: ${algorithm})`);
+      console.warn(`[Similar][DRIFT] Dataset vide pour MBID ${mbid} (algo: ${algorithm})`);
+      return { artists: [], status: 'empty-upstream' };
     }
-    return artists;
+
+    return { artists, status: 'ok' };
   } catch (err) {
-    console.warn(`[Similar] Erreur fetch ListenBrainz pour MBID ${mbid}:`, err);
-    return [];
+    // ── Timeout (AbortError) vs erreur réseau ──
+    if (err instanceof Error && err.name === 'AbortError') {
+      console.warn(`[Similar][TIMEOUT] Labs > ${LB_TIMEOUT_MS}ms pour MBID ${mbid}`);
+      return { artists: [], status: 'degraded-timeout' };
+    }
+    console.warn(`[Similar][NETWORK] Erreur fetch pour MBID ${mbid}:`, err);
+    return { artists: [], status: 'degraded-network' };
   } finally {
     clearTimeout(timer);
   }
@@ -177,11 +255,14 @@ export async function GET(
   const id = parseInt(bandId, 10);
 
   if (!Number.isFinite(id) || id <= 0) {
-    return NextResponse.json({ error: 'Invalid band ID' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Invalid band ID' },
+      { status: 400, headers: { 'Cache-Control': 'no-store' } }
+    );
   }
 
   try {
-    // 1. Groupe source (mbid + genre + pays pour les fallbacks)
+    // 1. Groupe source
     const { data: sourceData, error: sourceError } = await supabase
       .from('bands')
       .select('mbid, name, genre, country')
@@ -191,23 +272,30 @@ export async function GET(
     const band = sourceData as SourceBand | null;
 
     if (sourceError || !band) {
-      return NextResponse.json({ error: 'Band not found' }, { status: 404 });
+      return NextResponse.json(
+        { error: 'Band not found' },
+        { status: 404, headers: { 'Cache-Control': 'no-store' } }
+      );
     }
 
-    if (!band.mbid) {
-      console.warn(`[Similar] Groupe ID ${id} (${band.name}) sans MBID.`);
-      return NextResponse.json({ similar: [] }, { status: 200 });
+    if (!band.mbid || !MBID_RE.test(band.mbid)) {
+      console.warn(`[Similar] Groupe ID ${id} (${band.name}) sans MBID valide.`);
+      return respond([], 'empty-no-mbid');
     }
 
-    // 2. Artistes similaires via ListenBrainz Labs
-    const rawArtists = await fetchListenBrainzSimilar(band.mbid);
-    if (rawArtists.length === 0) {
-      return NextResponse.json({ similar: [] }, { status: 200 });
+    // 2. Artistes similaires via ListenBrainz Labs (durci)
+    const lb = await fetchListenBrainzSimilar(band.mbid);
+
+    if (lb.status !== 'ok') {
+      const extra: Record<string, string> = {};
+      if (lb.retryAfter) extra['Retry-After'] = lb.retryAfter;
+      // Dégradé → no-store (ne pas figer une panne en cache)
+      return respond([], lb.status, extra);
     }
 
     // 3. Dédupliquer par MBID + exclure le groupe source
     const seen = new Set<string>();
-    const artists = rawArtists.filter((a) => {
+    const artists = lb.artists.filter((a) => {
       if (!a?.artist_mbid || a.artist_mbid === band.mbid || seen.has(a.artist_mbid)) {
         return false;
       }
@@ -217,10 +305,10 @@ export async function GET(
 
     const similarMbids = [...seen];
     if (similarMbids.length === 0) {
-      return NextResponse.json({ similar: [] }, { status: 200 });
+      return respond([], 'empty-upstream');
     }
 
-    // 4. Résolution primaire par MBID (1 requête SQL)
+    // 4. Résolution primaire par MBID
     const { data: catalogData, error: catalogError } = await supabase
       .from('bands')
       .select('id, name, mbid, genre, country, image_url, listeners')
@@ -235,13 +323,13 @@ export async function GET(
       if (row.mbid) mbidMap.set(row.mbid, toResolvedInfo(row));
     }
 
-    // 5. Fallback par nom pour les artistes non résolus par MBID
+    // 5. Fallback par nom pour les non-résolus par MBID
     const unmatchedNames = artists
       .filter((a) => !mbidMap.has(a.artist_mbid))
       .map((a) => a.name);
     const nameMap = await resolveBandIds(unmatchedNames);
 
-    // 6. Normalisation 0–1 + enrichissement (genre jamais undefined)
+    // 6. Normalisation 0–1 + enrichissement
     const maxScore = Math.max(
       1,
       ...artists.map((a) => (Number.isFinite(a.score) ? a.score! : 0))
@@ -252,7 +340,6 @@ export async function GET(
       const resolved =
         mbidMap.get(artist.artist_mbid) ?? nameMap.get(artist.name.toLowerCase());
 
-      // Exclure le groupe source s'il se retrouve via le nom
       if (resolved && resolved.id === id) continue;
 
       const raw = Number.isFinite(artist.score) ? artist.score! : 0;
@@ -272,20 +359,15 @@ export async function GET(
     similar.sort((a, b) => b.match - a.match);
     const top = similar.slice(0, 20);
 
-    // 📊 Stats debug
     const cataloged = top.filter((s) => s.is_cataloged).length;
     console.log(`[Similar] ${band.name}: ${cataloged}/${top.length} groupes catalogués`);
 
-    return NextResponse.json(
-      { similar: top },
-      {
-        headers: {
-          'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=7200',
-        },
-      }
-    );
+    return respond(top, 'ok', {
+      'X-Similar-Algorithm': process.env.LB_SIMILAR_ALGORITHM ?? DEFAULT_ALGORITHM,
+    });
   } catch (err) {
     console.error('[Similar] Erreur globale:', err);
-    return NextResponse.json({ similar: [] }, { status: 200 });
+    // Erreur inattendue (ex: Supabase down) → dégradé non caché
+    return respond([], 'degraded-network');
   }
 }
