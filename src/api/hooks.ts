@@ -25,10 +25,11 @@ export interface BandDetailResponse {
 }
 
 // ═══════════════════════════════════════════════════════════
-// 🆕 TYPE ENRICHI POUR LES GROUPES SIMILAIRES (avec résolution Supabase)
+// GROUPES SIMILAIRES (ListenBrainz Labs + résolution Supabase)
 // ═══════════════════════════════════════════════════════════
 export interface SimilarBand {
   name: string;
+  /** Score normalisé 0–1 (calculé côté API) */
   match: number;
   image_url: string | null;
   url: string | null;
@@ -36,6 +37,29 @@ export interface SimilarBand {
   country?: string;
   genre?: string;
   is_cataloged: boolean;
+}
+
+/**
+ * Statut renvoyé par la route via l'en-tête X-Similar-Status (Phase 3).
+ * - ok                  : résultats disponibles
+ * - empty-no-mbid       : groupe sans identifiant MusicBrainz
+ * - empty-upstream      : ListenBrainz n'a rien renvoyé (niche / drift)
+ * - degraded-*          : panne Labs (timeout, rate-limit, upstream, réseau)
+ * - unknown             : en-tête absent (route non migrée → rétrocompatible)
+ */
+export type SimilarStatus =
+  | 'ok'
+  | 'empty-no-mbid'
+  | 'empty-upstream'
+  | 'degraded-timeout'
+  | 'degraded-rate-limit'
+  | 'degraded-upstream'
+  | 'degraded-network'
+  | 'unknown';
+
+export interface SimilarBandsResponse {
+  similar: SimilarBand[];
+  status: SimilarStatus;
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -98,12 +122,13 @@ export function useBandDetails(
 }
 
 // ═══════════════════════════════════════════════════════════
-// 🆕 HOOKS AUDIO & SIMILARITÉ
+// HOOKS AUDIO & SIMILARITÉ
 // ═══════════════════════════════════════════════════════════
 
 /**
- * Récupère les métriques audio d'un groupe (AcousticBrainz + fallback Last.fm)
- * Cache 1h (données stables pour un groupe donné)
+ * Récupère les métriques audio d'un groupe via /api/audio-features.
+ * La source et les fallbacks sont résolus côté serveur.
+ * Cache 1h (données stables pour un groupe donné).
  */
 export function useAudioFeatures(
   bandId: number | undefined,
@@ -117,29 +142,45 @@ export function useAudioFeatures(
       return res.json();
     },
     enabled: !!bandId,
-    staleTime: 60 * 60 * 1000, // 1h (données stables)
+    staleTime: 60 * 60 * 1000,
     ...options,
   });
 }
 
 /**
- * Récupère les groupes similaires via l'endpoint Next.js 
- * (qui croise ListenBrainz + Supabase pour la résolution des IDs)
- * Cache 1h (données stables)
+ * Récupère les groupes similaires via l'endpoint Next.js
+ * (ListenBrainz Labs + croisement Supabase pour la résolution des IDs).
+ *
+ * Lit l'en-tête X-Similar-Status (Phase 3) pour distinguer :
+ *   OK / vide / dégradé. Le statut est exposé dans `data.status`.
+ *
+ * - throw sur !res.ok (400/404) → l'UI affiche l'état erreur + Réessayer.
+ * - Les réponses dégradées (200 + degraded-*) ne sont pas cachées côté
+ *   serveur (no-store) ; le bouton Réessayer repart donc sur un appel frais.
+ *
+ * Cache client 1h.
  */
 export function useSimilarBands(
   bandId: number | undefined,
-  options?: Omit<UseQueryOptions<{ similar: SimilarBand[] }>, 'queryKey' | 'queryFn'>
+  options?: Omit<UseQueryOptions<SimilarBandsResponse>, 'queryKey' | 'queryFn'>
 ) {
   return useQuery({
     queryKey: QUERY_KEYS.similarBands(bandId!),
     queryFn: async () => {
       const res = await fetch(`${API_BASE}/similar/${bandId}`);
-      if (!res.ok) return { similar: [] };
-      return res.json();
+      if (!res.ok) throw new Error(`Similar bands failed (${res.status})`);
+
+      const status = (res.headers.get('X-Similar-Status') ?? 'unknown') as SimilarStatus;
+      const body = await res.json();
+
+      return {
+        similar: (body?.similar ?? []) as SimilarBand[],
+        status,
+      };
     },
     enabled: !!bandId,
-    staleTime: 60 * 60 * 1000, // 1h (données stables)
+    staleTime: 60 * 60 * 1000,
+    retry: 1,
     ...options,
   });
 }
