@@ -23,14 +23,20 @@ interface Props {
   };
 }
 
+/**
+ * Contrat de réponse de /api/similar/[bandId] après Phase 1 :
+ * - match : score normalisé 0–1 (déjà calculé côté API)
+ * - genre / country : toujours présents (fallback côté serveur)
+ * - band_id : ID Supabase si catalogué, null sinon
+ */
 interface ResolvedSimilarBand {
   name: string;
   match: number;
   image_url: string | null;
   url: string | null;
   band_id: number | null;
-  country?: string;
-  genre?: string;
+  country: string;
+  genre: string;
   is_cataloged: boolean;
 }
 
@@ -44,14 +50,16 @@ export default function GraphClient({ sourceBand }: Props) {
 
     const similar = data.similar as ResolvedSimilarBand[];
     const cataloged = similar.filter((s) => s.is_cataloged).length;
-    
+
     const recommendations: Recommendation[] = similar.map((artist, index) => ({
+      // band_id négatif = non catalogué (convention pour garder une clé numérique unique)
       band_id: artist.band_id ?? -(index + 1),
       name: artist.name,
+      // genre toujours présent côté API, mais fallback sur le genre source par sécurité
       genre: (artist.genre as Genre) || sourceBand.genre,
       genre_pillar: undefined,
       country: artist.country || 'Unknown',
-      similarity_score: artist.match,
+      similarity_score: artist.match, // déjà normalisé 0–1 côté API
       image_url: artist.image_url,
     }));
 
@@ -104,10 +112,10 @@ export default function GraphClient({ sourceBand }: Props) {
             /{stats.total} catalogués ({coveragePercent}%)
           </span>
         </div>
-        <div 
+        <div
           className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border"
           style={{
-            color: '#1db954', // Vert ListenBrainz
+            color: '#1db954',
             borderColor: '#1db95460',
             backgroundColor: '#1db95415',
           }}
