@@ -4,11 +4,15 @@ import { supabase } from '@/lib/supabase';
 // ═══════════════════════════════════════════════════════════
 // PHASE 3 — Durcissement de l'appel ListenBrainz Labs
 // ═══════════════════════════════════════════════════════════
-// ⚠️ Pas de `export const revalidate` ici : il mettrait en cache
-//    les réponses dégradées (panne LB) au niveau route.
+// ⚠️ Pas de `export const revalidate` : il mettrait en cache les
+//    réponses dégradées (panne Labs) au niveau route.
 //    Le cache est géré à deux niveaux :
 //    1. Data Cache Next sur le fetch LB (next.revalidate = 7j, partagé)
 //    2. Cache-Control par réponse (s-maxage si OK, no-store si dégradé)
+//
+// ✅ CORRECTIF : l'endpoint JSON est /similar-artists/json.
+//    Sans /json, l'API renvoie le viewer HTML → res.json() plante.
+//    La réponse JSON est un tableau PLAT : [{ artist_mbid, name, score, ... }]
 // ═══════════════════════════════════════════════════════════
 
 const DEFAULT_ALGORITHM =
@@ -25,14 +29,11 @@ const CACHE_DEGRADED = 'no-store';
 // TYPES
 // ═══════════════════════════════════════════════════════════
 
+/** Item renvoyé par /similar-artists/json (tableau plat). */
 interface LBSimilarArtist {
   artist_mbid: string;
   name: string;
-  score?: number;
-}
-
-interface LBResponseRow {
-  similar_artists?: LBSimilarArtist[];
+  score?: number; // compteur brut de co-occurrences (non borné)
 }
 
 interface SourceBand {
@@ -62,7 +63,7 @@ interface ResolvedBandInfo {
 
 interface ResolvedSimilarBand {
   name: string;
-  match: number;
+  match: number; // ✅ normalisé 0–1
   image_url: string | null;
   url: string | null;
   band_id: number | null;
@@ -133,6 +134,8 @@ function respond(
 // ═══════════════════════════════════════════════════════════
 // RÉSOLUTION BATCH PAR NOM (fallback insensible à la casse)
 // ═══════════════════════════════════════════════════════════
+// ⚠️ Supabase ne supporte PAS .in('lower(name)', ...)
+// On utilise .or() avec ilike. En cas de doublons, on garde le plus populaire.
 async function resolveBandIds(names: string[]): Promise<Map<string, ResolvedBandInfo>> {
   const result = new Map<string, ResolvedBandInfo>();
   const uniqueNames = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
@@ -176,12 +179,14 @@ async function resolveBandIds(names: string[]): Promise<Map<string, ResolvedBand
 }
 
 // ═══════════════════════════════════════════════════════════
-// FETCH LISTENBRAINS LABS — durci (Phase 3)
+// FETCH LISTENBRAINS LABS — endpoint JSON + durci (Phase 3)
 // ═══════════════════════════════════════════════════════════
 async function fetchListenBrainzSimilar(mbid: string): Promise<LBFetchResult> {
   const algorithm = process.env.LB_SIMILAR_ALGORITHM ?? DEFAULT_ALGORITHM;
+
+  // ✅ /json : sans ce suffixe, l'API renvoie le viewer HTML (pas du JSON)
   const url =
-    `https://labs.api.listenbrainz.org/similar-artists` +
+    `https://labs.api.listenbrainz.org/similar-artists/json` +
     `?artist_mbids=${encodeURIComponent(mbid)}` +
     `&algorithm=${encodeURIComponent(algorithm)}`;
 
@@ -221,8 +226,9 @@ async function fetchListenBrainzSimilar(mbid: string): Promise<LBFetchResult> {
       return { artists: [], status: 'degraded-upstream' };
     }
 
-    const data = (await res.json()) as LBResponseRow[];
-    const artists = Array.isArray(data) ? data[0]?.similar_artists ?? [] : [];
+    // ✅ Réponse = tableau PLAT d'artistes : [{ artist_mbid, name, score, ... }]
+    const data = (await res.json()) as LBSimilarArtist[];
+    const artists = Array.isArray(data) ? data : [];
 
     // ── 200 mais vide : possible drift ou groupe de niche ──
     if (artists.length === 0) {
@@ -232,7 +238,7 @@ async function fetchListenBrainzSimilar(mbid: string): Promise<LBFetchResult> {
 
     return { artists, status: 'ok' };
   } catch (err) {
-    // ── Timeout (AbortError) vs erreur réseau ──
+    // ── Timeout (AbortError) vs erreur réseau / parsing ──
     if (err instanceof Error && err.name === 'AbortError') {
       console.warn(`[Similar][TIMEOUT] Labs > ${LB_TIMEOUT_MS}ms pour MBID ${mbid}`);
       return { artists: [], status: 'degraded-timeout' };
@@ -262,7 +268,7 @@ export async function GET(
   }
 
   try {
-    // 1. Groupe source
+    // 1. Groupe source (mbid + genre + pays pour les fallbacks)
     const { data: sourceData, error: sourceError } = await supabase
       .from('bands')
       .select('mbid, name, genre, country')
@@ -283,7 +289,7 @@ export async function GET(
       return respond([], 'empty-no-mbid');
     }
 
-    // 2. Artistes similaires via ListenBrainz Labs (durci)
+    // 2. Artistes similaires via ListenBrainz Labs (endpoint JSON)
     const lb = await fetchListenBrainzSimilar(band.mbid);
 
     if (lb.status !== 'ok') {
@@ -308,7 +314,7 @@ export async function GET(
       return respond([], 'empty-upstream');
     }
 
-    // 4. Résolution primaire par MBID
+    // 4. Résolution primaire par MBID (1 requête SQL)
     const { data: catalogData, error: catalogError } = await supabase
       .from('bands')
       .select('id, name, mbid, genre, country, image_url, listeners')
@@ -323,13 +329,13 @@ export async function GET(
       if (row.mbid) mbidMap.set(row.mbid, toResolvedInfo(row));
     }
 
-    // 5. Fallback par nom pour les non-résolus par MBID
+    // 5. Fallback par nom pour les artistes non résolus par MBID
     const unmatchedNames = artists
       .filter((a) => !mbidMap.has(a.artist_mbid))
       .map((a) => a.name);
     const nameMap = await resolveBandIds(unmatchedNames);
 
-    // 6. Normalisation 0–1 + enrichissement
+    // 6. Normalisation 0–1 + enrichissement (genre jamais undefined)
     const maxScore = Math.max(
       1,
       ...artists.map((a) => (Number.isFinite(a.score) ? a.score! : 0))
@@ -340,6 +346,7 @@ export async function GET(
       const resolved =
         mbidMap.get(artist.artist_mbid) ?? nameMap.get(artist.name.toLowerCase());
 
+      // Exclure le groupe source s'il se retrouve via le nom
       if (resolved && resolved.id === id) continue;
 
       const raw = Number.isFinite(artist.score) ? artist.score! : 0;
@@ -359,6 +366,7 @@ export async function GET(
     similar.sort((a, b) => b.match - a.match);
     const top = similar.slice(0, 20);
 
+    // 📊 Stats debug
     const cataloged = top.filter((s) => s.is_cataloged).length;
     console.log(`[Similar] ${band.name}: ${cataloged}/${top.length} groupes catalogués`);
 
