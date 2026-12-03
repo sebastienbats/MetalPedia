@@ -14,6 +14,7 @@ import {
   truncateName,
   formatSimilarity,
   getContainerDimensions,
+  clamp01,
 } from '@/lib/d3-utils';
 import type { Genre } from '@/types/api';
 
@@ -33,8 +34,19 @@ interface Props {
     genre: string;
     country: string;
     similarity_score: number;
+    band_id?: number | null;
   }>;
   height?: number;
+}
+
+/** Échappe le HTML injecté dans le tooltip (noms de groupes potentiellement malicieux). */
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 // ═══════════════════════════════════════════
@@ -108,7 +120,7 @@ export default function SimilarityGraph({
       .enter()
       .append('line')
       .attr('stroke', (d) => getLinkColor(d.strength))
-      .attr('stroke-width', (d) => Math.sqrt(d.strength) * 3)
+      .attr('stroke-width', (d) => Math.max(0.75, Math.sqrt(clamp01(d.strength)) * 3))
       .attr('stroke-linecap', 'round');
 
     // ─────────────────────────────────────
@@ -180,7 +192,7 @@ export default function SimilarityGraph({
     // INTERACTIONS
     // ─────────────────────────────────────
     node
-      .on('mouseover', function (event, d) {
+      .on('mouseover', function (_event, d) {
         // Agrandir le nœud
         d3.select(this)
           .select('circle:last-of-type')
@@ -190,12 +202,19 @@ export default function SimilarityGraph({
 
         // Afficher le tooltip
         if (tooltipRef.current) {
+          const catalogLine = d.isSource
+            ? ''
+            : d.isCataloged
+              ? '<div class="text-[10px] mt-1 text-green-400">✓ Catalogué</div>'
+              : '<div class="text-[10px] mt-1 text-gray-500">Non catalogué</div>';
+
           tooltipRef.current.style.opacity = '1';
           tooltipRef.current.innerHTML = `
-            <div class="font-bold text-sm">${d.name}</div>
-            <div class="text-xs" style="color: ${getGenreColor(d.genre)}">${d.genre}</div>
-            <div class="text-xs text-gray-400">🌍 ${d.country}</div>
+            <div class="font-bold text-sm">${escapeHtml(d.name)}</div>
+            <div class="text-xs" style="color: ${getGenreColor(d.genre)}">${escapeHtml(d.genre)}</div>
+            <div class="text-xs text-gray-400">🌍 ${escapeHtml(d.country)}</div>
             ${!d.isSource ? `<div class="text-xs text-metal-fire">Similarité : ${formatSimilarity(d.similarity)}</div>` : ''}
+            ${catalogLine}
           `;
         }
       })
@@ -206,7 +225,7 @@ export default function SimilarityGraph({
           tooltipRef.current.style.top = `${event.clientY - containerRect.top - 10}px`;
         }
       })
-      .on('mouseout', function (event, d) {
+      .on('mouseout', function (_event, d) {
         d3.select(this)
           .select('circle:last-of-type')
           .transition()
@@ -251,13 +270,19 @@ export default function SimilarityGraph({
   const handleNavigateToBand = useCallback(() => {
     if (!selectedNode) return;
 
-    // Si c'est le groupe source, on y est déjà
+    // Groupe source : on renvoie vers sa fiche
     if (selectedNode.isSource) {
       router.push(`/band/${sourceBand.id}`);
       return;
     }
 
-    // Pour les recommandations, on recherche le groupe
+    // Nœud catalogué : navigation directe vers la fiche
+    if (selectedNode.bandId !== null && selectedNode.bandId > 0) {
+      router.push(`/band/${selectedNode.bandId}`);
+      return;
+    }
+
+    // Nœud non catalogué : recherche par nom
     router.push(`/search/${encodeURIComponent(selectedNode.name)}`);
   }, [selectedNode, sourceBand.id, router]);
 
@@ -274,6 +299,10 @@ export default function SimilarityGraph({
       </div>
     );
   }
+
+  const canOpenSheet =
+    selectedNode?.isSource ||
+    (selectedNode?.bandId !== null && (selectedNode?.bandId ?? 0) > 0);
 
   // ─────────────────────────────────────────
   // RENDU
@@ -310,7 +339,7 @@ export default function SimilarityGraph({
             </div>
             <div className="flex items-center gap-2 text-xs">
               <span className="w-3 h-3 rounded-full bg-metal-fire inline-block" />
-              <span className="text-gray-400">Groupes similaires</span>
+              <span className="text-gray-400">Groupes similaires (couleur = genre)</span>
             </div>
           </div>
         </div>
@@ -340,10 +369,21 @@ export default function SimilarityGraph({
                     Similarité : {formatSimilarity(selectedNode.similarity)}
                   </span>
                 )}
+                {!selectedNode.isSource && (
+                  <span
+                    className={`px-2 py-1 rounded border text-xs ${
+                      selectedNode.isCataloged
+                        ? 'text-green-400 border-green-500/40 bg-green-500/10'
+                        : 'text-gray-400 border-metal-gray bg-metal-dark'
+                    }`}
+                  >
+                    {selectedNode.isCataloged ? '✓ Catalogué' : 'Non catalogué'}
+                  </span>
+                )}
               </div>
             </div>
             <button onClick={handleNavigateToBand} className="metal-button shrink-0">
-              Voir la fiche →
+              {canOpenSheet ? 'Voir la fiche →' : 'Rechercher →'}
             </button>
           </div>
         </div>
