@@ -15,7 +15,7 @@ export async function GET(
 
     const supabase = createApiClient();
     
-    // ✅ CORRECTION : Vérifier que le client Supabase a bien été initialisé
+    // ✅ Vérifier que le client Supabase a bien été initialisé
     if (!supabase) {
       console.error('[Similar Bands] Client Supabase non initialisé (vérifiez les variables d\'environnement)');
       return NextResponse.json({ error: 'Configuration Supabase manquante' }, { status: 500 });
