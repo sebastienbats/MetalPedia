@@ -12,6 +12,8 @@ export interface GraphNode extends d3.SimulationNodeDatum {
   country: string;
   similarity: number; // 0-1
   isSource?: boolean; // Le groupe central
+  bandId: number | null; // ID Supabase réel, null si non catalogué
+  isCataloged: boolean;
   radius: number;
 }
 
@@ -24,6 +26,12 @@ export interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
 export interface GraphData {
   nodes: GraphNode[];
   links: GraphLink[];
+}
+
+/** Borne une valeur dans [0, 1] (protège contre les scores bruts/NaN). */
+export function clamp01(n: number): number {
+  if (!Number.isFinite(n)) return 0;
+  return Math.min(1, Math.max(0, n));
 }
 
 // ═══════════════════════════════════════════
@@ -50,7 +58,8 @@ export const GENRE_COLOR_MAP: Record<string, string> = {
 
 export const DEFAULT_NODE_COLOR = '#d63031';
 
-export function getGenreColor(genre: string): string {
+export function getGenreColor(genre: string | null | undefined): string {
+  if (!genre) return DEFAULT_NODE_COLOR;
   return GENRE_COLOR_MAP[genre] || DEFAULT_NODE_COLOR;
 }
 
@@ -58,9 +67,24 @@ export function getGenreColor(genre: string): string {
 // CONSTRUCTION DES DONNÉES DU GRAPHE
 // ═══════════════════════════════════════════
 
+/** Hash FNV-1a déterministe (remplace Math.random pour des liens stables). */
+function hashString(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/** Probabilité stable dans [0, 1) pour une paire de nœuds. */
+function pairChance(a: string, b: string): number {
+  return (hashString(`${a}|${b}`) % 1000) / 1000;
+}
+
 /**
  * Construit les données du graphe à partir du groupe source
- * et des recommandations du ML Service
+ * et des recommandations (similarity_score déjà normalisé 0–1 côté API).
  */
 export function buildGraphData(
   sourceBand: {
@@ -74,6 +98,7 @@ export function buildGraphData(
     genre: string;
     country: string;
     similarity_score: number;
+    band_id?: number | null;
   }>,
   maxNodes: number = 20
 ): GraphData {
@@ -89,36 +114,48 @@ export function buildGraphData(
     country: sourceBand.country,
     similarity: 1,
     isSource: true,
+    bandId: sourceBand.id,
+    isCataloged: true,
     radius: 40,
   });
 
   // Nœuds des recommandations
   recommendations.slice(0, maxNodes).forEach((rec, index) => {
+    const similarity = clamp01(rec.similarity_score);
     const nodeId = `rec-${index}-${rec.name.toLowerCase().replace(/\s+/g, '-')}`;
+
+    // band_id > 0 = catalogué ; négatif/nul = non catalogué (convention GraphClient)
+    const bandId =
+      typeof rec.band_id === 'number' && rec.band_id > 0 ? rec.band_id : null;
 
     nodes.push({
       id: nodeId,
       name: rec.name,
       genre: rec.genre as Genre,
       country: rec.country,
-      similarity: rec.similarity_score,
+      similarity,
       isSource: false,
-      radius: 15 + rec.similarity_score * 25, // 15-40 selon similarité
+      bandId,
+      isCataloged: bandId !== null,
+      radius: 15 + similarity * 25, // 15-40 selon similarité
     });
 
     // Lien entre source et recommandation
     links.push({
       source: sourceId,
       target: nodeId,
-      strength: rec.similarity_score,
+      strength: similarity,
     });
   });
 
-  // Liens secondaires entre recommandations du même genre
+  // Liens secondaires déterministes entre recommandations du même genre
   const recNodes = nodes.filter((n) => !n.isSource);
   for (let i = 0; i < recNodes.length; i++) {
     for (let j = i + 1; j < recNodes.length; j++) {
-      if (recNodes[i].genre === recNodes[j].genre && Math.random() < 0.3) {
+      if (
+        recNodes[i].genre === recNodes[j].genre &&
+        pairChance(recNodes[i].id, recNodes[j].id) < 0.3
+      ) {
         links.push({
           source: recNodes[i].id,
           target: recNodes[j].id,
@@ -164,14 +201,11 @@ export function createForceSimulation(
         .forceLink<GraphNode, GraphLink>(links)
         .id((d) => d.id)
         .distance(linkDistance)
-        .strength((d) => d.strength * 0.5)
+        .strength((d) => Math.max(0.05, clamp01(d.strength)) * 0.5)
     )
     .force('charge', d3.forceManyBody().strength(chargeStrength))
     .force('center', d3.forceCenter(width / 2, height / 2).strength(centerStrength))
-    .force(
-      'collision',
-      d3.forceCollide<GraphNode>().radius((d) => d.radius + 10)
-    )
+    .force('collision', d3.forceCollide<GraphNode>().radius((d) => d.radius + 10))
     .force('x', d3.forceX(width / 2).strength(0.05))
     .force('y', d3.forceY(height / 2).strength(0.05));
 }
@@ -180,35 +214,28 @@ export function createForceSimulation(
 // UTILITAIRES DIVERS
 // ═══════════════════════════════════════════
 
-/**
- * Tronque un nom trop long pour l'affichage
- */
+/** Tronque un nom trop long pour l'affichage. */
 export function truncateName(name: string, maxLength: number = 20): string {
   if (name.length <= maxLength) return name;
   return name.substring(0, maxLength - 1) + '…';
 }
 
-/**
- * Formate le score de similarité en pourcentage
- */
+/** Formate le score de similarité en pourcentage (borné 0–1). */
 export function formatSimilarity(score: number): string {
-  return `${Math.round(score * 100)}%`;
+  return `${Math.round(clamp01(score) * 100)}%`;
 }
 
-/**
- * Calcule la couleur du lien selon sa force
- */
+/** Calcule la couleur du lien selon sa force (bornée 0–1). */
 export function getLinkColor(strength: number): string {
-  const opacity = 0.2 + strength * 0.6;
+  const opacity = 0.2 + clamp01(strength) * 0.6;
   return `rgba(214, 48, 49, ${opacity})`;
 }
 
-/**
- * Détecte si un point est dans le viewport (pour le responsive)
- */
-export function getContainerDimensions(
-  container: HTMLElement
-): { width: number; height: number } {
+/** Dimensions du conteneur (pour le responsive). */
+export function getContainerDimensions(container: HTMLElement): {
+  width: number;
+  height: number;
+} {
   const rect = container.getBoundingClientRect();
   return {
     width: rect.width || 800,
