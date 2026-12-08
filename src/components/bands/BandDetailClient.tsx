@@ -49,10 +49,13 @@ export default function BandDetailClient({
   // ✅ États pour la traduction
   const [isTranslating, setIsTranslating] = useState(false);
   const [translatedBio, setTranslatedBio] = useState<string | null>(null);
-  // Détermine la langue actuelle (fr ou en). Fallback sur 'en' si inconnu.
   const [currentLang, setCurrentLang] = useState<'fr' | 'en'>(
     band.bio_lang === 'fr' ? 'fr' : 'en'
   );
+
+  // ✅ États pour la tracklist de l'album sélectionné
+  const [albumTracks, setAlbumTracks] = useState<any[]>([]);
+  const [isLoadingTracks, setIsLoadingTracks] = useState(false);
 
   const pillarMeta = PILLAR_METADATA[band.genre_pillar as GamificationPillar] || PILLAR_METADATA['Heavy Metal'];
 
@@ -82,6 +85,21 @@ export default function BandDetailClient({
       });
     }
   }, [isMounted, band?.id, recordGamificationView, recordStatsView]);
+
+  // ✅ Récupération dynamique des tracks quand un album est sélectionné
+  useEffect(() => {
+    if (selectedAlbum) {
+      setIsLoadingTracks(true);
+      setAlbumTracks([]);
+      fetch(`/api/albums/${selectedAlbum.id}/tracks`)
+        .then(res => res.json())
+        .then(data => {
+          setAlbumTracks(data.tracks || []);
+        })
+        .catch(err => console.error('Erreur chargement tracks:', err))
+        .finally(() => setIsLoadingTracks(false));
+    }
+  }, [selectedAlbum]);
 
   const handleBandImageError = () => setBandImageError(true);
   const handleAlbumImageError = (albumId: number) => {
@@ -113,7 +131,6 @@ export default function BandDetailClient({
     { id: 'similar', label: 'Groupes similaires 🕸️' },
   ], [albums.length, members.length]);
 
-  // ✅ Fonction de traduction
   const handleTranslate = async () => {
     if (!band.biography) return;
     
@@ -461,7 +478,7 @@ export default function BandDetailClient({
         </div>
       )}
 
-      {/* ✅ Modale d'image d'album AMÉLIORÉE avec Tracklist */}
+      {/* ✅ Modale d'image d'album AMÉLIORÉE avec Tracklist dynamique */}
       {selectedAlbum && (
         <div 
           className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-black/90 backdrop-blur-md !mt-0 overflow-y-auto"
@@ -520,14 +537,19 @@ export default function BandDetailClient({
                   )}
                 </div>
 
-                {/* Tracklist */}
-                {(selectedAlbum as any).tracks && (selectedAlbum as any).tracks.length > 0 ? (
+                {/* Tracklist dynamique */}
+                {isLoadingTracks ? (
+                  <div className="flex items-center justify-center py-8">
+                    <span className="animate-spin text-metal-fire mr-2">⏳</span>
+                    <span className="text-gray-400">Chargement des pistes...</span>
+                  </div>
+                ) : albumTracks && albumTracks.length > 0 ? (
                   <div>
                     <h4 className="text-metal-fire font-semibold text-sm uppercase tracking-wider mb-3 border-b border-metal-gray pb-2">
                       Liste des pistes
                     </h4>
                     <ul className="space-y-1.5">
-                      {(selectedAlbum as any).tracks.map((track: any, index: number) => (
+                      {albumTracks.map((track: any, index: number) => (
                         <li 
                           key={index} 
                           className="flex items-center justify-between text-sm text-gray-300 group hover:bg-metal-gray/20 p-2 rounded transition-colors"
