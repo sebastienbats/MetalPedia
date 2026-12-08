@@ -12,6 +12,40 @@ import ConcertsWidget from '@/components/widgets/ConcertsWidget';
 import ReviewList from '@/components/reviews/ReviewList';
 import GraphClient from '@/components/graph/GraphClient';
 
+// ═══════════════════════════════════════════════════════════
+// 🆕 TRI NATUREL DES PISTES
+// ═══════════════════════════════════════════════════════════
+
+interface TrackData {
+  id?: number;
+  position: string | null;
+  title: string;
+  duration: string | null;
+}
+
+/**
+ * Trie un tableau de pistes par ordre naturel.
+ * Gère correctement les positions numériques ("1", "2", "10")
+ * et alphanumériques ("A1", "A2", "B1", "B2").
+ *
+ * L'option `numeric: true` de localeCompare détecte les nombres
+ * dans les chaînes et les compare comme des valeurs numériques.
+ */
+function sortTracksNaturally(tracks: TrackData[]): TrackData[] {
+  return [...tracks].sort((a, b) => {
+    const posA = a.position || '';
+    const posB = b.position || '';
+    return posA.localeCompare(posB, undefined, {
+      numeric: true,
+      sensitivity: 'base',
+    });
+  });
+}
+
+// ═══════════════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════════════
+
 interface Props {
   band: BandDetail;
   albums?: Album[];
@@ -31,14 +65,18 @@ function formatYearsActive(member: BandMember): string {
   return 'Années inconnues';
 }
 
-export default function BandDetailClient({ 
-  band, 
-  albums = [], 
-  members = [] 
+// ═══════════════════════════════════════════════════════════
+// COMPOSANT PRINCIPAL
+// ═══════════════════════════════════════════════════════════
+
+export default function BandDetailClient({
+  band,
+  albums = [],
+  members = []
 }: Props) {
   const recordGamificationView = useGamificationStore((state) => state.recordView);
   const recordStatsView = useStatsStore((state) => state.recordView);
-  
+
   const [activeTab, setActiveTab] = useState<'about' | 'albums' | 'members' | 'reviews' | 'similar'>('about');
   const [isMounted, setIsMounted] = useState(false);
   const [bandImageError, setBandImageError] = useState(false);
@@ -46,16 +84,22 @@ export default function BandDetailClient({
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
   const [selectedAlbum, setSelectedAlbum] = useState<Album | null>(null);
 
-  // ✅ États pour la traduction
+  // États pour la traduction
   const [isTranslating, setIsTranslating] = useState(false);
   const [translatedBio, setTranslatedBio] = useState<string | null>(null);
   const [currentLang, setCurrentLang] = useState<'fr' | 'en'>(
     band.bio_lang === 'fr' ? 'fr' : 'en'
   );
 
-  // ✅ États pour la tracklist de l'album sélectionné
-  const [albumTracks, setAlbumTracks] = useState<any[]>([]);
+  // États pour la tracklist de l'album sélectionné
+  const [albumTracks, setAlbumTracks] = useState<TrackData[]>([]);
   const [isLoadingTracks, setIsLoadingTracks] = useState(false);
+
+  // 🆕 Tri naturel des pistes mémorisé
+  const sortedTracks = useMemo(
+    () => sortTracksNaturally(albumTracks),
+    [albumTracks]
+  );
 
   const pillarMeta = PILLAR_METADATA[band.genre_pillar as GamificationPillar] || PILLAR_METADATA['Heavy Metal'];
 
@@ -86,7 +130,7 @@ export default function BandDetailClient({
     }
   }, [isMounted, band?.id, recordGamificationView, recordStatsView]);
 
-  // ✅ Récupération dynamique des tracks quand un album est sélectionné
+  // Récupération dynamique des tracks quand un album est sélectionné
   useEffect(() => {
     if (selectedAlbum) {
       setIsLoadingTracks(true);
@@ -106,10 +150,10 @@ export default function BandDetailClient({
     setAlbumImageErrors(prev => new Set(prev).add(albumId));
   };
 
-  const hasValidBandImage = isMounted && 
-    !bandImageError && 
-    band.image_url && 
-    typeof band.image_url === 'string' && 
+  const hasValidBandImage = isMounted &&
+    !bandImageError &&
+    band.image_url &&
+    typeof band.image_url === 'string' &&
     band.image_url.trim() !== '';
 
   const statusConfig = useMemo(() => {
@@ -133,22 +177,19 @@ export default function BandDetailClient({
 
   const handleTranslate = async () => {
     if (!band.biography) return;
-    
     setIsTranslating(true);
     try {
       const targetLang = currentLang === 'fr' ? 'en' : 'fr';
       const res = await fetch('/api/translate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          text: band.biography, 
-          source: currentLang, 
-          target: targetLang 
+        body: JSON.stringify({
+          text: band.biography,
+          source: currentLang,
+          target: targetLang
         }),
       });
-
       const data = await res.json();
-      
       if (data.translatedText) {
         setTranslatedBio(data.translatedText);
         setCurrentLang(targetLang);
@@ -168,7 +209,7 @@ export default function BandDetailClient({
 
   return (
     <div className="w-full px-2 py-6 sm:px-4 sm:py-12 space-y-6 sm:space-y-8" suppressHydrationWarning>
-      
+
       <header className="text-center mb-4 sm:mb-6">
         <h1 className="font-metal text-2xl sm:text-4xl text-metal-fire mb-2">
           Fiche du groupe
@@ -179,9 +220,9 @@ export default function BandDetailClient({
         <div className="absolute top-0 right-0 p-4 opacity-10 pointer-events-none">
           <span className="text-9xl font-black text-white">{band.name.charAt(0)}</span>
         </div>
-        
+
         <div className="relative z-10 flex flex-col sm:flex-row gap-4 sm:gap-6 items-start sm:items-center">
-          <div 
+          <div
             className={`w-24 h-24 sm:w-40 sm:h-40 rounded-lg overflow-hidden shrink-0 shadow-2xl border border-metal-gray bg-gradient-to-br from-metal-blood to-metal-rust flex items-center justify-center relative ${
               hasValidBandImage ? 'cursor-pointer hover:scale-105 transition-transform duration-300' : ''
             }`}
@@ -191,7 +232,7 @@ export default function BandDetailClient({
             <span className="absolute inset-0 flex items-center justify-center text-3xl sm:text-5xl font-black text-white drop-shadow-lg z-0">
               {band.name.substring(0, 2).toUpperCase()}
             </span>
-            
+
             {hasValidBandImage && (
               <>
                 <Image
@@ -226,12 +267,12 @@ export default function BandDetailClient({
               <span className="flex items-center gap-1 text-gray-300">
                 🎸 {band.genre}
               </span>
-              <span 
+              <span
                 className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold border"
-                style={{ 
-                  backgroundColor: `${pillarMeta.color}20`, 
-                  borderColor: pillarMeta.color, 
-                  color: pillarMeta.color 
+                style={{
+                  backgroundColor: `${pillarMeta.color}20`,
+                  borderColor: pillarMeta.color,
+                  color: pillarMeta.color
                 }}
               >
                 <span>{pillarMeta.icon}</span>
@@ -281,7 +322,7 @@ export default function BandDetailClient({
               <h3 className="font-serif text-lg sm:text-xl mb-3 sm:mb-4 text-metal-rust flex items-center gap-2 flex-wrap">
                 📜 Biographie
                 {band.biography && (
-                  <button 
+                  <button
                     onClick={handleTranslate}
                     disabled={isTranslating}
                     className="text-xs font-sans font-normal text-gray-300 bg-metal-gray/30 hover:bg-metal-fire/20 hover:text-metal-fire px-2 py-1 rounded border border-metal-gray/50 transition-all flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -300,8 +341,8 @@ export default function BandDetailClient({
                 )}
               </h3>
               <p className="text-gray-300 text-sm sm:text-base leading-relaxed whitespace-pre-line">
-                {isTranslating 
-                  ? 'Chargement de la traduction...' 
+                {isTranslating
+                  ? 'Chargement de la traduction...'
                   : (translatedBio || band.biography || 'Aucune biographie disponible pour ce groupe pour le moment.')
                 }
               </p>
@@ -312,20 +353,20 @@ export default function BandDetailClient({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
               {albums.length > 0 ? (
                 albums.map((album) => {
-                  const hasAlbumImage = isMounted && 
+                  const hasAlbumImage = isMounted &&
                     !albumImageErrors.has(album.id) &&
-                    album.image_url && 
-                    typeof album.image_url === 'string' && 
+                    album.image_url &&
+                    typeof album.image_url === 'string' &&
                     album.image_url.trim() !== '';
-                  
+
                   return (
-                    <div 
-                      key={album.id} 
+                    <div
+                      key={album.id}
                       className="metal-card p-3 sm:p-4 hover:border-metal-fire/50 transition-colors cursor-pointer"
                       onClick={() => setSelectedAlbum(album)}
                     >
                       <div className="flex items-start gap-3">
-                        <div 
+                        <div
                           className="w-16 h-16 rounded bg-metal-gray flex items-center justify-center text-2xl shrink-0 overflow-hidden relative"
                           suppressHydrationWarning
                         >
@@ -417,11 +458,11 @@ export default function BandDetailClient({
 
         <div className="space-y-4 sm:space-y-6">
           <ConcertsWidget bandId={band.id} bandName={band.name} />
-          
+
           <div className="metal-card p-4 sm:p-6 border border-metal-gray">
             <h3 className="font-serif text-base sm:text-lg text-gray-200 mb-2 sm:mb-3">💡 Progression</h3>
             <p className="text-xs sm:text-sm text-gray-400">
-              Explorer ce groupe vous a fait gagner <span className="text-metal-fire font-bold">+10 XP</span> 
+              Explorer ce groupe vous a fait gagner <span className="text-metal-fire font-bold">+10 XP</span>
               et contribue à votre progression dans le pilier{' '}
               <span className="font-semibold" style={{ color: pillarMeta.color }}>
                 {band.genre_pillar}
@@ -431,13 +472,15 @@ export default function BandDetailClient({
         </div>
       </div>
 
-      {/* Modale d'image du groupe */}
+      {/* ═══════════════════════════════════════════════════ */}
+      {/* Modale d'image du groupe                           */}
+      {/* ═══════════════════════════════════════════════════ */}
       {isImageModalOpen && hasValidBandImage && (
-        <div 
+        <div
           className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-black/90 backdrop-blur-md !mt-0"
           onClick={() => setIsImageModalOpen(false)}
         >
-          <div 
+          <div
             className="relative flex flex-col items-center rounded-xl border-2 overflow-hidden w-fit h-fit"
             style={{
               borderColor: pillarMeta.color,
@@ -465,7 +508,7 @@ export default function BandDetailClient({
                 unoptimized
               />
             </div>
-            <div 
+            <div
               className="w-full px-4 py-3 sm:px-6 sm:py-4 border-t-2"
               style={{
                 backgroundColor: `${pillarMeta.color}15`,
@@ -478,13 +521,15 @@ export default function BandDetailClient({
         </div>
       )}
 
-      {/* ✅ Modale d'image d'album AMÉLIORÉE avec Tracklist dynamique */}
+      {/* ═══════════════════════════════════════════════════ */}
+      {/* Modale d'image d'album avec Tracklist triée        */}
+      {/* ═══════════════════════════════════════════════════ */}
       {selectedAlbum && (
-        <div 
+        <div
           className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-black/90 backdrop-blur-md !mt-0 overflow-y-auto"
           onClick={() => setSelectedAlbum(null)}
         >
-          <div 
+          <div
             className="relative flex flex-col lg:flex-row items-center lg:items-start rounded-xl border-2 overflow-hidden w-full max-w-5xl my-auto"
             style={{
               borderColor: pillarMeta.color,
@@ -500,7 +545,7 @@ export default function BandDetailClient({
             >
               ✕
             </button>
-            
+
             {/* Partie Gauche : Image de l'album */}
             <div className="w-full lg:w-1/2 p-4 sm:p-6 pt-12 sm:pt-14 flex justify-center bg-black/20">
               <Image
@@ -515,7 +560,7 @@ export default function BandDetailClient({
             </div>
 
             {/* Partie Droite : Informations et Tracklist */}
-            <div 
+            <div
               className="w-full lg:w-1/2 flex flex-col border-t-2 lg:border-t-0 lg:border-l-2"
               style={{
                 borderColor: `${pillarMeta.color}60`,
@@ -525,7 +570,7 @@ export default function BandDetailClient({
                 <h3 className="text-white font-metal text-xl sm:text-2xl text-center lg:text-left mb-4">
                   {selectedAlbum.title}
                 </h3>
-                
+
                 <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 text-xs sm:text-sm text-gray-300 mb-6">
                   <span className="px-2 py-1 rounded-full bg-metal-gray/30 border border-metal-gray capitalize">
                     {selectedAlbum.release_type || 'Album'}
@@ -537,25 +582,25 @@ export default function BandDetailClient({
                   )}
                 </div>
 
-                {/* Tracklist dynamique */}
+                {/* Tracklist dynamique avec tri naturel */}
                 {isLoadingTracks ? (
                   <div className="flex items-center justify-center py-8">
                     <span className="animate-spin text-metal-fire mr-2">⏳</span>
                     <span className="text-gray-400">Chargement des pistes...</span>
                   </div>
-                ) : albumTracks && albumTracks.length > 0 ? (
+                ) : sortedTracks.length > 0 ? (
                   <div>
                     <h4 className="text-metal-fire font-semibold text-sm uppercase tracking-wider mb-3 border-b border-metal-gray pb-2">
-                      Liste des pistes
+                      Liste des pistes ({sortedTracks.length})
                     </h4>
                     <ul className="space-y-1.5">
-                      {albumTracks.map((track: any, index: number) => (
-                        <li 
-                          key={index} 
+                      {sortedTracks.map((track, index) => (
+                        <li
+                          key={track.id || index}
                           className="flex items-center justify-between text-sm text-gray-300 group hover:bg-metal-gray/20 p-2 rounded transition-colors"
                         >
                           <div className="flex items-center gap-3 min-w-0">
-                            <span className="text-metal-fire font-mono text-xs w-6 text-right shrink-0">
+                            <span className="text-metal-fire font-mono text-xs w-8 text-right shrink-0">
                               {track.position || index + 1}
                             </span>
                             <span className="group-hover:text-white transition-colors truncate">
