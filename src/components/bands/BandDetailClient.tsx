@@ -120,7 +120,6 @@ export default function BandDetailClient({
     setIsTranslating(true);
     try {
       const targetLang = currentLang === 'fr' ? 'en' : 'fr';
-      
       const res = await fetch('/api/translate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -185,7 +184,7 @@ export default function BandDetailClient({
                   sizes="(max-width: 768px) 96px, 160px"
                   className="object-cover z-10"
                   priority={true}
-                  unoptimized // ✅ AJOUTÉ : Contourne le quota d'optimisation Vercel
+                  unoptimized
                   onError={handleBandImageError}
                 />
                 <div className="absolute inset-0 bg-black/0 hover:bg-black/20 transition-colors duration-300 z-20 flex items-center justify-center opacity-0 hover:opacity-100">
@@ -264,8 +263,6 @@ export default function BandDetailClient({
             <div className="metal-card p-4 sm:p-6">
               <h3 className="font-serif text-lg sm:text-xl mb-3 sm:mb-4 text-metal-rust flex items-center gap-2 flex-wrap">
                 📜 Biographie
-                
-                {/* ✅ Bouton de traduction interactif */}
                 {band.biography && (
                   <button 
                     onClick={handleTranslate}
@@ -285,7 +282,6 @@ export default function BandDetailClient({
                   </button>
                 )}
               </h3>
-              
               <p className="text-gray-300 text-sm sm:text-base leading-relaxed whitespace-pre-line">
                 {isTranslating 
                   ? 'Chargement de la traduction...' 
@@ -325,7 +321,7 @@ export default function BandDetailClient({
                               sizes="64px"
                               className="object-cover z-10"
                               loading="lazy"
-                              unoptimized // ✅ AJOUTÉ : Contourne le quota d'optimisation Vercel
+                              unoptimized
                               onError={() => handleAlbumImageError(album.id)}
                             />
                           )}
@@ -449,7 +445,7 @@ export default function BandDetailClient({
                 className="object-contain max-w-[85vw] max-h-[65vh]"
                 style={{ width: '85vw', height: '65vh' }}
                 priority
-                unoptimized // ✅ AJOUTÉ : Contourne le quota d'optimisation Vercel
+                unoptimized
               />
             </div>
             <div 
@@ -465,14 +461,14 @@ export default function BandDetailClient({
         </div>
       )}
 
-      {/* Modale d'image d'album */}
+      {/* ✅ Modale d'image d'album AMÉLIORÉE avec Tracklist */}
       {selectedAlbum && (
         <div 
-          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-black/90 backdrop-blur-md !mt-0"
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-black/90 backdrop-blur-md !mt-0 overflow-y-auto"
           onClick={() => setSelectedAlbum(null)}
         >
           <div 
-            className="relative flex flex-col items-center rounded-xl border-2 overflow-hidden w-fit h-fit"
+            className="relative flex flex-col lg:flex-row items-center lg:items-start rounded-xl border-2 overflow-hidden w-full max-w-5xl my-auto"
             style={{
               borderColor: pillarMeta.color,
               boxShadow: `0 0 40px 8px ${pillarMeta.color}80, 0 0 80px 16px ${pillarMeta.color}40`,
@@ -487,34 +483,76 @@ export default function BandDetailClient({
             >
               ✕
             </button>
-            <div className="p-3 sm:p-4 pt-12 sm:pt-14">
+            
+            {/* Partie Gauche : Image de l'album */}
+            <div className="w-full lg:w-1/2 p-4 sm:p-6 pt-12 sm:pt-14 flex justify-center bg-black/20">
               <Image
                 src={selectedAlbum.image_url!}
                 alt={`Pochette de ${selectedAlbum.title}`}
-                width={1920}
-                height={1920}
-                className="object-contain max-w-[85vw] max-h-[65vh]"
-                style={{ width: '85vw', height: '65vh' }}
+                width={800}
+                height={800}
+                className="object-contain w-full max-h-[50vh] lg:max-h-[70vh] drop-shadow-2xl"
                 priority
-                unoptimized // ✅ AJOUTÉ : Contourne le quota d'optimisation Vercel
+                unoptimized
               />
             </div>
+
+            {/* Partie Droite : Informations et Tracklist */}
             <div 
-              className="w-full px-4 py-3 sm:px-6 sm:py-4 border-t-2"
+              className="w-full lg:w-1/2 flex flex-col border-t-2 lg:border-t-0 lg:border-l-2"
               style={{
-                backgroundColor: `${pillarMeta.color}15`,
                 borderColor: `${pillarMeta.color}60`,
               }}
             >
-              <p className="text-white font-metal text-base sm:text-xl text-center truncate mb-2">{selectedAlbum.title}</p>
-              <div className="flex items-center justify-center gap-3 text-xs sm:text-sm text-gray-300">
-                <span className="px-2 py-1 rounded-full bg-metal-gray/30 border border-metal-gray capitalize">
-                  {selectedAlbum.release_type || 'Album'}
-                </span>
-                {selectedAlbum.year && (
-                  <span className="text-metal-fire font-semibold">
-                    📅 {selectedAlbum.year}
+              <div className="p-4 sm:p-6 pt-12 sm:pt-14 lg:pt-10 flex-1 overflow-y-auto max-h-[50vh] lg:max-h-[70vh] scrollbar-thin scrollbar-thumb-metal-gray scrollbar-track-transparent">
+                <h3 className="text-white font-metal text-xl sm:text-2xl text-center lg:text-left mb-4">
+                  {selectedAlbum.title}
+                </h3>
+                
+                <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 text-xs sm:text-sm text-gray-300 mb-6">
+                  <span className="px-2 py-1 rounded-full bg-metal-gray/30 border border-metal-gray capitalize">
+                    {selectedAlbum.release_type || 'Album'}
                   </span>
+                  {selectedAlbum.year && (
+                    <span className="text-metal-fire font-semibold">
+                      📅 {selectedAlbum.year}
+                    </span>
+                  )}
+                </div>
+
+                {/* Tracklist */}
+                {(selectedAlbum as any).tracks && (selectedAlbum as any).tracks.length > 0 ? (
+                  <div>
+                    <h4 className="text-metal-fire font-semibold text-sm uppercase tracking-wider mb-3 border-b border-metal-gray pb-2">
+                      Liste des pistes
+                    </h4>
+                    <ul className="space-y-1.5">
+                      {(selectedAlbum as any).tracks.map((track: any, index: number) => (
+                        <li 
+                          key={index} 
+                          className="flex items-center justify-between text-sm text-gray-300 group hover:bg-metal-gray/20 p-2 rounded transition-colors"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span className="text-metal-fire font-mono text-xs w-6 text-right shrink-0">
+                              {track.position || index + 1}
+                            </span>
+                            <span className="group-hover:text-white transition-colors truncate">
+                              {track.title}
+                            </span>
+                          </div>
+                          {track.duration && (
+                            <span className="text-gray-500 font-mono text-xs shrink-0 ml-2">
+                              {track.duration}
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : (
+                  <p className="text-gray-500 text-sm italic text-center lg:text-left">
+                    Aucune tracklist disponible pour cet album.
+                  </p>
                 )}
               </div>
             </div>
