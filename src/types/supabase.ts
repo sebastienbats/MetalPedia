@@ -8,9 +8,9 @@ export type Json =
 
 export type Database = {
   // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  // instead of createClient <Database, { PostgrestVersion: 'XX' } >(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "14.15"
   }
   public: {
     Tables: {
@@ -466,6 +466,60 @@ export type Database = {
           },
         ]
       }
+      // 🆕 NOUVELLE TABLE TRACKS
+      tracks: {
+        Row: {
+          album_id: number
+          duration: string | null
+          id: number
+          position: string | null
+          title: string
+        }
+        Insert: {
+          album_id: number
+          duration?: string | null
+          id: number
+          position?: string | null
+          title: string
+        }
+        Update: {
+          album_id?: number
+          duration?: string | null
+          id?: number
+          position?: string | null
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tracks_album_id_fkey"
+            columns: ["album_id"]
+            isOneToOne: false
+            referencedRelation: "albums"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_achievements: {
+        Row: {
+          badge_id: string
+          id: string
+          unlocked_at: string | null
+          user_id: string | null
+        }
+        Insert: {
+          badge_id: string
+          id?: string
+          unlocked_at?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          badge_id?: string
+          id?: string
+          unlocked_at?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       user_classes: {
         Row: {
           chosen_at: string | null
@@ -511,6 +565,13 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "user_favorites_band_id_fkey"
+            columns: ["band_id"]
+            isOneToOne: false
+            referencedRelation: "bands"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "user_favorites_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
@@ -525,6 +586,57 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      user_fragments: {
+        Row: {
+          collected_at: string | null
+          fragment_id: number
+          id: string
+          user_id: string | null
+        }
+        Insert: {
+          collected_at?: string | null
+          fragment_id: number
+          id?: string
+          user_id?: string | null
+        }
+        Update: {
+          collected_at?: string | null
+          fragment_id?: number
+          id?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      user_view_history: {
+        Row: {
+          band_id: number
+          band_name: string
+          country: string
+          genre: string
+          id: string
+          user_id: string | null
+          viewed_at: string | null
+        }
+        Insert: {
+          band_id: number
+          band_name: string
+          country: string
+          genre: string
+          id?: string
+          user_id?: string | null
+          viewed_at?: string | null
+        }
+        Update: {
+          band_id?: number
+          band_name?: string
+          country?: string
+          genre?: string
+          id?: string
+          user_id?: string | null
+          viewed_at?: string | null
+        }
+        Relationships: []
       }
       xp_history: {
         Row: {
@@ -567,79 +679,6 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
-      }
-      // 🆕 NOUVELLES TABLES POUR LA SYNCHRONISATION CLOUD
-      user_achievements: {
-        Row: {
-          id: string
-          user_id: string
-          badge_id: string
-          unlocked_at: string | null
-        }
-        Insert: {
-          id?: string
-          user_id: string
-          badge_id: string
-          unlocked_at?: string | null
-        }
-        Update: {
-          id?: string
-          user_id?: string
-          badge_id?: string
-          unlocked_at?: string | null
-        }
-        Relationships: []
-      }
-      user_fragments: {
-        Row: {
-          id: string
-          user_id: string
-          fragment_id: number
-          collected_at: string | null
-        }
-        Insert: {
-          id?: string
-          user_id: string
-          fragment_id: number
-          collected_at?: string | null
-        }
-        Update: {
-          id?: string
-          user_id?: string
-          fragment_id?: number
-          collected_at?: string | null
-        }
-        Relationships: []
-      }
-      user_view_history: {
-        Row: {
-          id: string
-          user_id: string
-          band_id: number
-          band_name: string
-          genre: string
-          country: string
-          viewed_at: string | null
-        }
-        Insert: {
-          id?: string
-          user_id: string
-          band_id: number
-          band_name: string
-          genre: string
-          country: string
-          viewed_at?: string | null
-        }
-        Update: {
-          id?: string
-          user_id?: string
-          band_id?: number
-          band_name?: string
-          genre?: string
-          country?: string
-          viewed_at?: string | null
-        }
-        Relationships: []
       }
     }
     Views: {
@@ -711,7 +750,6 @@ export type Database = {
 }
 
 type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
-
 type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
 
 export type Tables<
@@ -734,14 +772,14 @@ export type Tables<
     ? R
     : never
   : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
-        DefaultSchema["Views"])
-    ? (DefaultSchema["Tables"] &
-        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
-        Row: infer R
-      }
-      ? R
-      : never
+      DefaultSchema["Views"])
+  ? (DefaultSchema["Tables"] &
+      DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+      Row: infer R
+    }
+    ? R
     : never
+  : never
 
 export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
@@ -761,12 +799,12 @@ export type TablesInsert<
     ? I
     : never
   : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
-    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
-        Insert: infer I
-      }
-      ? I
-      : never
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Insert: infer I
+    }
+    ? I
     : never
+  : never
 
 export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
@@ -786,12 +824,12 @@ export type TablesUpdate<
     ? U
     : never
   : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
-    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
-        Update: infer U
-      }
-      ? U
-      : never
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Update: infer U
+    }
+    ? U
     : never
+  : never
 
 export type Enums<
   DefaultSchemaEnumNameOrOptions extends
@@ -807,8 +845,8 @@ export type Enums<
 }
   ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
   : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
-    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
-    : never
+  ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+  : never
 
 export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
@@ -824,8 +862,8 @@ export type CompositeTypes<
 }
   ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
   : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
-    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
-    : never
+  ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+  : never
 
 export const Constants = {
   public: {
@@ -846,12 +884,10 @@ export type UserFavorite = Database['public']['Tables']['user_favorites']['Row']
 export type GamificationProgress = Database['public']['Tables']['gamification_progress']['Row'];
 export type XPHistory = Database['public']['Tables']['xp_history']['Row'];
 export type UserClass = Database['public']['Tables']['user_classes']['Row'];
-
 export type ProfileInsert = Database['public']['Tables']['profiles']['Insert'];
 export type ReviewInsert = Database['public']['Tables']['reviews']['Insert'];
 export type GamificationProgressInsert = Database['public']['Tables']['gamification_progress']['Insert'];
 export type UserClassInsert = Database['public']['Tables']['user_classes']['Insert'];
-
 export type ProfileUpdate = Database['public']['Tables']['profiles']['Update'];
 export type ReviewUpdate = Database['public']['Tables']['reviews']['Update'];
 export type GamificationProgressUpdate = Database['public']['Tables']['gamification_progress']['Update'];
@@ -865,41 +901,39 @@ export type GeneratedLogoInsert = Database['public']['Tables']['generated_logos'
 export type GeneratedLogoUpdate = Database['public']['Tables']['generated_logos']['Update'];
 
 // ─────────────────────────────────────────
-// 🆕 CLOUD SYNC TABLES (NOUVEAU)
+// 🆕 CLOUD SYNC TABLES
 // ─────────────────────────────────────────
 export type UserAchievement = Database['public']['Tables']['user_achievements']['Row'];
 export type UserAchievementInsert = Database['public']['Tables']['user_achievements']['Insert'];
 export type UserAchievementUpdate = Database['public']['Tables']['user_achievements']['Update'];
-
 export type UserFragment = Database['public']['Tables']['user_fragments']['Row'];
 export type UserFragmentInsert = Database['public']['Tables']['user_fragments']['Insert'];
 export type UserFragmentUpdate = Database['public']['Tables']['user_fragments']['Update'];
-
 export type UserViewHistory = Database['public']['Tables']['user_view_history']['Row'];
 export type UserViewHistoryInsert = Database['public']['Tables']['user_view_history']['Insert'];
 export type UserViewHistoryUpdate = Database['public']['Tables']['user_view_history']['Update'];
 
 // ─────────────────────────────────────────
-// MÉTIER (GROUPES, ALBUMS, MEMBRES)
+// MÉTIER (GROUPES, ALBUMS, MEMBRES, TRACKS)
 // ─────────────────────────────────────────
 export type Band = Database['public']['Tables']['bands']['Row'];
 export type Album = Database['public']['Tables']['albums']['Row'];
 export type Member = Database['public']['Tables']['members']['Row'];
-
+export type Track = Database['public']['Tables']['tracks']['Row']; // 🆕
 export type BandInsert = Database['public']['Tables']['bands']['Insert'];
 export type AlbumInsert = Database['public']['Tables']['albums']['Insert'];
 export type MemberInsert = Database['public']['Tables']['members']['Insert'];
-
+export type TrackInsert = Database['public']['Tables']['tracks']['Insert']; // 🆕
 export type BandUpdate = Database['public']['Tables']['bands']['Update'];
 export type AlbumUpdate = Database['public']['Tables']['albums']['Update'];
 export type MemberUpdate = Database['public']['Tables']['members']['Update'];
+export type TrackUpdate = Database['public']['Tables']['tracks']['Update']; // 🆕
 
 // ─────────────────────────────────────────
 // QUIZ
 // ─────────────────────────────────────────
 export type QuizQuestion = Database['public']['Tables']['quiz_questions']['Row'];
 export type QuizAttempt = Database['public']['Tables']['quiz_attempts']['Row'];
-
 export type QuizQuestionInsert = Database['public']['Tables']['quiz_questions']['Insert'];
 export type QuizAttemptInsert = Database['public']['Tables']['quiz_attempts']['Insert'];
 
@@ -925,8 +959,12 @@ export interface BandWithMembers extends Band {
   members: Member[];
 }
 
+export interface AlbumWithTracks extends Album {
+  tracks: Track[];
+}
+
 export interface BandComplete extends Band {
-  albums: Album[];
+  albums: (Album & { tracks: Track[] })[];
   members: Member[];
 }
 
