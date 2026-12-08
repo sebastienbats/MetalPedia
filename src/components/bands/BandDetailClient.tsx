@@ -92,6 +92,10 @@ export default function BandDetailClient({
   const [lyricsError, setLyricsError] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
 
+  // 🆕 États pour l'extrait audio Deezer (30s)
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [isSearchingPreview, setIsSearchingPreview] = useState(false);
+
   // Tri naturel des pistes mémorisé
   const sortedTracks = useMemo(
     () => sortTracksNaturally(albumTracks),
@@ -132,8 +136,10 @@ export default function BandDetailClient({
     if (selectedAlbum) {
       setIsLoadingTracks(true);
       setAlbumTracks([]);
-      setSelectedTrack(null); // 🆕 Réinitialiser la piste sélectionnée
-      setLyrics([]); // 🆕 Réinitialiser les paroles
+      setSelectedTrack(null);
+      setLyrics([]);
+      setPreviewUrl(null); // 🆕 Réinitialiser l'extrait audio
+      
       fetch(`/api/albums/${selectedAlbum.id}/tracks`)
         .then(res => res.json())
         .then(data => {
@@ -172,7 +178,6 @@ export default function BandDetailClient({
           if (data.syncedLyrics) {
             setLyrics(parseLrc(data.syncedLyrics));
           } else if (data.plainLyrics) {
-            // Fallback : convertir les paroles simples en une seule ligne à 0s
             setLyrics([{ time: 0, text: data.plainLyrics }]);
           } else {
             setLyricsError('Aucune parole disponible pour cette piste');
@@ -244,13 +249,34 @@ export default function BandDetailClient({
     }
   };
 
-  // 🆕 Handler pour cliquer sur une piste
-  const handleTrackClick = (track: TrackData) => {
+  // 🆕 Handler pour cliquer sur une piste et charger l'extrait Deezer
+  const handleTrackClick = async (track: TrackData) => {
     if (selectedTrack?.title === track.title) {
       // Si on reclique sur la même piste, on revient à la pochette
       setSelectedTrack(null);
+      setPreviewUrl(null);
     } else {
       setSelectedTrack(track);
+      setPreviewUrl(null);
+      setIsSearchingPreview(true);
+      
+      try {
+        // Recherche sur Deezer pour trouver l'extrait de 30s
+        const query = encodeURIComponent(`${band.name} ${track.title}`);
+        const res = await fetch(`https://api.deezer.com/search?q=${query}&limit=1`);
+        const data = await res.json();
+        
+        if (data.data && data.data.length > 0 && data.data[0].preview) {
+          setPreviewUrl(data.data[0].preview);
+        } else {
+          setPreviewUrl(null);
+        }
+      } catch (err) {
+        console.error('Erreur recherche preview Deezer:', err);
+        setPreviewUrl(null);
+      } finally {
+        setIsSearchingPreview(false);
+      }
     }
   };
 
@@ -571,7 +597,7 @@ export default function BandDetailClient({
       )}
 
       {/* ═══════════════════════════════════════════════════ */}
-      {/* 🆕 Modale d'album avec Tracklist et Paroles        */}
+      {/* 🆕 Modale d'album avec Tracklist, Paroles et Audio  */}
       {/* ═══════════════════════════════════════════════════ */}
       {selectedAlbum && (
         <div 
@@ -596,21 +622,24 @@ export default function BandDetailClient({
             </button>
             
             {/* ═══════════════════════════════════════════════════ */}
-            {/* Partie Gauche : Pochette OU Paroles                */}
+            {/* Partie Gauche : Pochette OU Paroles + Audio       */}
             {/* ═══════════════════════════════════════════════════ */}
             <div className="w-full lg:w-1/2 p-4 sm:p-6 pt-12 sm:pt-14 flex flex-col justify-center bg-black/20 min-h-[400px]">
               
               {/* 🆕 Bouton pour revenir à la pochette */}
               {selectedTrack && (
                 <button
-                  onClick={() => setSelectedTrack(null)}
+                  onClick={() => {
+                    setSelectedTrack(null);
+                    setPreviewUrl(null);
+                  }}
                   className="absolute top-14 left-4 z-20 text-xs text-gray-400 hover:text-metal-fire transition-colors bg-black/70 hover:bg-black/90 px-3 py-1.5 rounded-full border border-white/20 flex items-center gap-1"
                 >
                   ← Retour à la pochette
                 </button>
               )}
 
-              {/* Affichage conditionnel : Pochette ou Paroles */}
+              {/* Affichage conditionnel : Pochette ou Paroles + Audio */}
               {!selectedTrack ? (
                 // 📀 Mode Pochette
                 <Image
@@ -623,7 +652,7 @@ export default function BandDetailClient({
                   unoptimized
                 />
               ) : (
-                // 🎤 Mode Paroles
+                // 🎤 Mode Paroles + Audio
                 <div className="w-full h-full flex flex-col">
                   <div className="mb-3 text-center">
                     <p className="text-metal-fire font-semibold text-sm">
@@ -657,17 +686,25 @@ export default function BandDetailClient({
                     </div>
                   )}
 
-                  {/* 🆕 Lecteur audio (caché mais fonctionnel pour la synchro) */}
-                  <audio 
-                    ref={audioRef}
-                    controls
-                    className="w-full mt-3"
-                    style={{ display: lyrics.length > 0 ? 'block' : 'none' }}
-                  >
-                    {/* Source audio placeholder - à remplacer par une vraie source si disponible */}
-                    <source src="" type="audio/mpeg" />
-                    Votre navigateur ne supporte pas l'élément audio.
-                  </audio>
+                  {/* 🆕 Lecteur audio Deezer (extrait 30s) */}
+                  {previewUrl ? (
+                    <audio 
+                      ref={audioRef}
+                      controls
+                      className="w-full mt-3 rounded-lg accent-metal-fire"
+                      src={previewUrl}
+                    >
+                      Votre navigateur ne supporte pas l'élément audio.
+                    </audio>
+                  ) : isSearchingPreview ? (
+                    <div className="flex items-center justify-center mt-3 text-xs text-gray-400">
+                      <span className="animate-spin mr-2">⏳</span> Chargement de l'extrait...
+                    </div>
+                  ) : (
+                    <p className="text-center text-xs text-gray-500 mt-3 italic">
+                      Extrait audio non disponible sur Deezer
+                    </p>
+                  )}
                 </div>
               )}
             </div>
