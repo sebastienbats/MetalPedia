@@ -92,7 +92,7 @@ export default function BandDetailClient({
   const [lyricsError, setLyricsError] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
 
-  // 🆕 États pour l'extrait audio Deezer (30s)
+  // 🆕 États pour l'extrait audio iTunes (30s)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isSearchingPreview, setIsSearchingPreview] = useState(false);
 
@@ -249,7 +249,7 @@ export default function BandDetailClient({
     }
   };
 
-  // 🆕 Handler pour cliquer sur une piste et charger l'extrait Deezer
+  // 🆕 Handler pour cliquer sur une piste et charger l'extrait iTunes
   const handleTrackClick = async (track: TrackData) => {
     if (selectedTrack?.title === track.title) {
       // Si on reclique sur la même piste, on revient à la pochette
@@ -261,18 +261,18 @@ export default function BandDetailClient({
       setIsSearchingPreview(true);
       
       try {
-        // Recherche sur Deezer pour trouver l'extrait de 30s
+        // Recherche sur iTunes pour trouver l'extrait de 30s
         const query = encodeURIComponent(`${band.name} ${track.title}`);
-        const res = await fetch(`https://api.deezer.com/search?q=${query}&limit=1`);
+        const res = await fetch(`https://itunes.apple.com/search?term=${query}&media=music&limit=1`);
         const data = await res.json();
         
-        if (data.data && data.data.length > 0 && data.data[0].preview) {
-          setPreviewUrl(data.data[0].preview);
+        if (data.results && data.results.length > 0 && data.results[0].previewUrl) {
+          setPreviewUrl(data.results[0].previewUrl);
         } else {
           setPreviewUrl(null);
         }
       } catch (err) {
-        console.error('Erreur recherche preview Deezer:', err);
+        console.error('Erreur recherche preview iTunes:', err);
         setPreviewUrl(null);
       } finally {
         setIsSearchingPreview(false);
@@ -686,7 +686,7 @@ export default function BandDetailClient({
                     </div>
                   )}
 
-                  {/* 🆕 Lecteur audio Deezer (extrait 30s) */}
+                  {/* 🆕 Lecteur audio iTunes (extrait 30s) */}
                   {previewUrl ? (
                     <audio 
                       ref={audioRef}
@@ -702,7 +702,7 @@ export default function BandDetailClient({
                     </div>
                   ) : (
                     <p className="text-center text-xs text-gray-500 mt-3 italic">
-                      Extrait audio non disponible sur Deezer
+                      Extrait audio non disponible sur iTunes
                     </p>
                   )}
                 </div>
