@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import { useGamificationStore } from '@/stores/gamificationStore';
 import { useStatsStore } from '@/stores/statsStore';
@@ -11,11 +11,11 @@ import FavoriteButton from '@/components/bands/FavoriteButton';
 import ConcertsWidget from '@/components/widgets/ConcertsWidget';
 import ReviewList from '@/components/reviews/ReviewList';
 import GraphClient from '@/components/graph/GraphClient';
+import SyncedLyricsViewer, { parseLrc, type LyricLine } from '@/components/ui/SyncedLyricsViewer';
 
 // ═══════════════════════════════════════════════════════════
 // 🆕 TRI NATUREL DES PISTES
 // ═══════════════════════════════════════════════════════════
-
 interface TrackData {
   id?: number;
   position: string | null;
@@ -23,14 +23,6 @@ interface TrackData {
   duration: string | null;
 }
 
-/**
- * Trie un tableau de pistes par ordre naturel.
- * Gère correctement les positions numériques ("1", "2", "10")
- * et alphanumériques ("A1", "A2", "B1", "B2").
- *
- * L'option `numeric: true` de localeCompare détecte les nombres
- * dans les chaînes et les compare comme des valeurs numériques.
- */
 function sortTracksNaturally(tracks: TrackData[]): TrackData[] {
   return [...tracks].sort((a, b) => {
     const posA = a.position || '';
@@ -45,7 +37,6 @@ function sortTracksNaturally(tracks: TrackData[]): TrackData[] {
 // ═══════════════════════════════════════════════════════════
 // HELPERS
 // ═══════════════════════════════════════════════════════════
-
 interface Props {
   band: BandDetail;
   albums?: Album[];
@@ -68,7 +59,6 @@ function formatYearsActive(member: BandMember): string {
 // ═══════════════════════════════════════════════════════════
 // COMPOSANT PRINCIPAL
 // ═══════════════════════════════════════════════════════════
-
 export default function BandDetailClient({
   band,
   albums = [],
@@ -95,7 +85,14 @@ export default function BandDetailClient({
   const [albumTracks, setAlbumTracks] = useState<TrackData[]>([]);
   const [isLoadingTracks, setIsLoadingTracks] = useState(false);
 
-  // 🆕 Tri naturel des pistes mémorisé
+  // 🆕 États pour les paroles de la piste sélectionnée
+  const [selectedTrack, setSelectedTrack] = useState<TrackData | null>(null);
+  const [lyrics, setLyrics] = useState<LyricLine[]>([]);
+  const [isLoadingLyrics, setIsLoadingLyrics] = useState(false);
+  const [lyricsError, setLyricsError] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+
+  // Tri naturel des pistes mémorisé
   const sortedTracks = useMemo(
     () => sortTracksNaturally(albumTracks),
     [albumTracks]
@@ -135,6 +132,8 @@ export default function BandDetailClient({
     if (selectedAlbum) {
       setIsLoadingTracks(true);
       setAlbumTracks([]);
+      setSelectedTrack(null); // 🆕 Réinitialiser la piste sélectionnée
+      setLyrics([]); // 🆕 Réinitialiser les paroles
       fetch(`/api/albums/${selectedAlbum.id}/tracks`)
         .then(res => res.json())
         .then(data => {
@@ -144,6 +143,48 @@ export default function BandDetailClient({
         .finally(() => setIsLoadingTracks(false));
     }
   }, [selectedAlbum]);
+
+  // 🆕 Récupération des paroles quand une piste est sélectionnée
+  useEffect(() => {
+    if (selectedTrack && selectedAlbum) {
+      setIsLoadingLyrics(true);
+      setLyrics([]);
+      setLyricsError(null);
+
+      const params = new URLSearchParams({
+        artist: band.name,
+        track: selectedTrack.title,
+        album: selectedAlbum.title,
+      });
+
+      fetch(`/api/lyrics?${params.toString()}`)
+        .then(async (res) => {
+          if (!res.ok) {
+            if (res.status === 404) {
+              setLyricsError('Paroles non disponibles pour cette piste');
+            } else {
+              setLyricsError('Erreur lors du chargement des paroles');
+            }
+            return;
+          }
+          const data = await res.json();
+          
+          if (data.syncedLyrics) {
+            setLyrics(parseLrc(data.syncedLyrics));
+          } else if (data.plainLyrics) {
+            // Fallback : convertir les paroles simples en une seule ligne à 0s
+            setLyrics([{ time: 0, text: data.plainLyrics }]);
+          } else {
+            setLyricsError('Aucune parole disponible pour cette piste');
+          }
+        })
+        .catch(err => {
+          console.error('Erreur chargement paroles:', err);
+          setLyricsError('Erreur de connexion');
+        })
+        .finally(() => setIsLoadingLyrics(false));
+    }
+  }, [selectedTrack, selectedAlbum, band.name]);
 
   const handleBandImageError = () => setBandImageError(true);
   const handleAlbumImageError = (albumId: number) => {
@@ -203,13 +244,23 @@ export default function BandDetailClient({
     }
   };
 
+  // 🆕 Handler pour cliquer sur une piste
+  const handleTrackClick = (track: TrackData) => {
+    if (selectedTrack?.title === track.title) {
+      // Si on reclique sur la même piste, on revient à la pochette
+      setSelectedTrack(null);
+    } else {
+      setSelectedTrack(track);
+    }
+  };
+
   if (!band) {
     return <Loader text="Chargement des détails du groupe..." />;
   }
 
   return (
     <div className="w-full px-2 py-6 sm:px-4 sm:py-12 space-y-6 sm:space-y-8" suppressHydrationWarning>
-
+      
       <header className="text-center mb-4 sm:mb-6">
         <h1 className="font-metal text-2xl sm:text-4xl text-metal-fire mb-2">
           Fiche du groupe
@@ -220,9 +271,9 @@ export default function BandDetailClient({
         <div className="absolute top-0 right-0 p-4 opacity-10 pointer-events-none">
           <span className="text-9xl font-black text-white">{band.name.charAt(0)}</span>
         </div>
-
+        
         <div className="relative z-10 flex flex-col sm:flex-row gap-4 sm:gap-6 items-start sm:items-center">
-          <div
+          <div 
             className={`w-24 h-24 sm:w-40 sm:h-40 rounded-lg overflow-hidden shrink-0 shadow-2xl border border-metal-gray bg-gradient-to-br from-metal-blood to-metal-rust flex items-center justify-center relative ${
               hasValidBandImage ? 'cursor-pointer hover:scale-105 transition-transform duration-300' : ''
             }`}
@@ -232,7 +283,7 @@ export default function BandDetailClient({
             <span className="absolute inset-0 flex items-center justify-center text-3xl sm:text-5xl font-black text-white drop-shadow-lg z-0">
               {band.name.substring(0, 2).toUpperCase()}
             </span>
-
+            
             {hasValidBandImage && (
               <>
                 <Image
@@ -267,12 +318,12 @@ export default function BandDetailClient({
               <span className="flex items-center gap-1 text-gray-300">
                 🎸 {band.genre}
               </span>
-              <span
+              <span 
                 className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold border"
-                style={{
-                  backgroundColor: `${pillarMeta.color}20`,
-                  borderColor: pillarMeta.color,
-                  color: pillarMeta.color
+                style={{ 
+                  backgroundColor: `${pillarMeta.color}20`, 
+                  borderColor: pillarMeta.color, 
+                  color: pillarMeta.color 
                 }}
               >
                 <span>{pillarMeta.icon}</span>
@@ -322,7 +373,7 @@ export default function BandDetailClient({
               <h3 className="font-serif text-lg sm:text-xl mb-3 sm:mb-4 text-metal-rust flex items-center gap-2 flex-wrap">
                 📜 Biographie
                 {band.biography && (
-                  <button
+                  <button 
                     onClick={handleTranslate}
                     disabled={isTranslating}
                     className="text-xs font-sans font-normal text-gray-300 bg-metal-gray/30 hover:bg-metal-fire/20 hover:text-metal-fire px-2 py-1 rounded border border-metal-gray/50 transition-all flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -341,8 +392,8 @@ export default function BandDetailClient({
                 )}
               </h3>
               <p className="text-gray-300 text-sm sm:text-base leading-relaxed whitespace-pre-line">
-                {isTranslating
-                  ? 'Chargement de la traduction...'
+                {isTranslating 
+                  ? 'Chargement de la traduction...' 
                   : (translatedBio || band.biography || 'Aucune biographie disponible pour ce groupe pour le moment.')
                 }
               </p>
@@ -353,20 +404,20 @@ export default function BandDetailClient({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
               {albums.length > 0 ? (
                 albums.map((album) => {
-                  const hasAlbumImage = isMounted &&
+                  const hasAlbumImage = isMounted && 
                     !albumImageErrors.has(album.id) &&
-                    album.image_url &&
-                    typeof album.image_url === 'string' &&
+                    album.image_url && 
+                    typeof album.image_url === 'string' && 
                     album.image_url.trim() !== '';
-
+                  
                   return (
-                    <div
-                      key={album.id}
+                    <div 
+                      key={album.id} 
                       className="metal-card p-3 sm:p-4 hover:border-metal-fire/50 transition-colors cursor-pointer"
                       onClick={() => setSelectedAlbum(album)}
                     >
                       <div className="flex items-start gap-3">
-                        <div
+                        <div 
                           className="w-16 h-16 rounded bg-metal-gray flex items-center justify-center text-2xl shrink-0 overflow-hidden relative"
                           suppressHydrationWarning
                         >
@@ -458,11 +509,11 @@ export default function BandDetailClient({
 
         <div className="space-y-4 sm:space-y-6">
           <ConcertsWidget bandId={band.id} bandName={band.name} />
-
+          
           <div className="metal-card p-4 sm:p-6 border border-metal-gray">
             <h3 className="font-serif text-base sm:text-lg text-gray-200 mb-2 sm:mb-3">💡 Progression</h3>
             <p className="text-xs sm:text-sm text-gray-400">
-              Explorer ce groupe vous a fait gagner <span className="text-metal-fire font-bold">+10 XP</span>
+              Explorer ce groupe vous a fait gagner <span className="text-metal-fire font-bold">+10 XP</span> 
               et contribue à votre progression dans le pilier{' '}
               <span className="font-semibold" style={{ color: pillarMeta.color }}>
                 {band.genre_pillar}
@@ -472,15 +523,13 @@ export default function BandDetailClient({
         </div>
       </div>
 
-      {/* ═══════════════════════════════════════════════════ */}
-      {/* Modale d'image du groupe                           */}
-      {/* ═══════════════════════════════════════════════════ */}
+      {/* Modale d'image du groupe */}
       {isImageModalOpen && hasValidBandImage && (
-        <div
+        <div 
           className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-black/90 backdrop-blur-md !mt-0"
           onClick={() => setIsImageModalOpen(false)}
         >
-          <div
+          <div 
             className="relative flex flex-col items-center rounded-xl border-2 overflow-hidden w-fit h-fit"
             style={{
               borderColor: pillarMeta.color,
@@ -508,7 +557,7 @@ export default function BandDetailClient({
                 unoptimized
               />
             </div>
-            <div
+            <div 
               className="w-full px-4 py-3 sm:px-6 sm:py-4 border-t-2"
               style={{
                 backgroundColor: `${pillarMeta.color}15`,
@@ -522,14 +571,14 @@ export default function BandDetailClient({
       )}
 
       {/* ═══════════════════════════════════════════════════ */}
-      {/* Modale d'image d'album avec Tracklist triée        */}
+      {/* 🆕 Modale d'album avec Tracklist et Paroles        */}
       {/* ═══════════════════════════════════════════════════ */}
       {selectedAlbum && (
-        <div
+        <div 
           className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-black/90 backdrop-blur-md !mt-0 overflow-y-auto"
           onClick={() => setSelectedAlbum(null)}
         >
-          <div
+          <div 
             className="relative flex flex-col lg:flex-row items-center lg:items-start rounded-xl border-2 overflow-hidden w-full max-w-5xl my-auto"
             style={{
               borderColor: pillarMeta.color,
@@ -545,22 +594,88 @@ export default function BandDetailClient({
             >
               ✕
             </button>
+            
+            {/* ═══════════════════════════════════════════════════ */}
+            {/* Partie Gauche : Pochette OU Paroles                */}
+            {/* ═══════════════════════════════════════════════════ */}
+            <div className="w-full lg:w-1/2 p-4 sm:p-6 pt-12 sm:pt-14 flex flex-col justify-center bg-black/20 min-h-[400px]">
+              
+              {/* 🆕 Bouton pour revenir à la pochette */}
+              {selectedTrack && (
+                <button
+                  onClick={() => setSelectedTrack(null)}
+                  className="absolute top-14 left-4 z-20 text-xs text-gray-400 hover:text-metal-fire transition-colors bg-black/70 hover:bg-black/90 px-3 py-1.5 rounded-full border border-white/20 flex items-center gap-1"
+                >
+                  ← Retour à la pochette
+                </button>
+              )}
 
-            {/* Partie Gauche : Image de l'album */}
-            <div className="w-full lg:w-1/2 p-4 sm:p-6 pt-12 sm:pt-14 flex justify-center bg-black/20">
-              <Image
-                src={selectedAlbum.image_url!}
-                alt={`Pochette de ${selectedAlbum.title}`}
-                width={800}
-                height={800}
-                className="object-contain w-full max-h-[50vh] lg:max-h-[70vh] drop-shadow-2xl"
-                priority
-                unoptimized
-              />
+              {/* Affichage conditionnel : Pochette ou Paroles */}
+              {!selectedTrack ? (
+                // 📀 Mode Pochette
+                <Image
+                  src={selectedAlbum.image_url!}
+                  alt={`Pochette de ${selectedAlbum.title}`}
+                  width={800}
+                  height={800}
+                  className="object-contain w-full max-h-[50vh] lg:max-h-[70vh] drop-shadow-2xl mx-auto"
+                  priority
+                  unoptimized
+                />
+              ) : (
+                // 🎤 Mode Paroles
+                <div className="w-full h-full flex flex-col">
+                  <div className="mb-3 text-center">
+                    <p className="text-metal-fire font-semibold text-sm">
+                      🎵 {selectedTrack.title}
+                    </p>
+                  </div>
+                  
+                  {isLoadingLyrics ? (
+                    <div className="flex items-center justify-center flex-1">
+                      <span className="animate-spin text-metal-fire mr-2">⏳</span>
+                      <span className="text-gray-400">Chargement des paroles...</span>
+                    </div>
+                  ) : lyricsError ? (
+                    <div className="flex items-center justify-center flex-1 text-center">
+                      <div>
+                        <p className="text-4xl mb-3">🎤</p>
+                        <p className="text-gray-500 text-sm italic">{lyricsError}</p>
+                      </div>
+                    </div>
+                  ) : lyrics.length > 0 ? (
+                    <div className="flex-1 overflow-hidden">
+                      <SyncedLyricsViewer 
+                        lyrics={lyrics} 
+                        audioRef={audioRef}
+                        className="h-full"
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-center flex-1">
+                      <p className="text-gray-500 text-sm italic">Aucune parole disponible</p>
+                    </div>
+                  )}
+
+                  {/* 🆕 Lecteur audio (caché mais fonctionnel pour la synchro) */}
+                  <audio 
+                    ref={audioRef}
+                    controls
+                    className="w-full mt-3"
+                    style={{ display: lyrics.length > 0 ? 'block' : 'none' }}
+                  >
+                    {/* Source audio placeholder - à remplacer par une vraie source si disponible */}
+                    <source src="" type="audio/mpeg" />
+                    Votre navigateur ne supporte pas l'élément audio.
+                  </audio>
+                </div>
+              )}
             </div>
 
-            {/* Partie Droite : Informations et Tracklist */}
-            <div
+            {/* ═══════════════════════════════════════════════════ */}
+            {/* Partie Droite : Informations et Tracklist          */}
+            {/* ═══════════════════════════════════════════════════ */}
+            <div 
               className="w-full lg:w-1/2 flex flex-col border-t-2 lg:border-t-0 lg:border-l-2"
               style={{
                 borderColor: `${pillarMeta.color}60`,
@@ -570,7 +685,7 @@ export default function BandDetailClient({
                 <h3 className="text-white font-metal text-xl sm:text-2xl text-center lg:text-left mb-4">
                   {selectedAlbum.title}
                 </h3>
-
+                
                 <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 text-xs sm:text-sm text-gray-300 mb-6">
                   <span className="px-2 py-1 rounded-full bg-metal-gray/30 border border-metal-gray capitalize">
                     {selectedAlbum.release_type || 'Album'}
@@ -594,26 +709,42 @@ export default function BandDetailClient({
                       Liste des pistes ({sortedTracks.length})
                     </h4>
                     <ul className="space-y-1.5">
-                      {sortedTracks.map((track, index) => (
-                        <li
-                          key={track.id || index}
-                          className="flex items-center justify-between text-sm text-gray-300 group hover:bg-metal-gray/20 p-2 rounded transition-colors"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <span className="text-metal-fire font-mono text-xs w-8 text-right shrink-0">
-                              {track.position || index + 1}
-                            </span>
-                            <span className="group-hover:text-white transition-colors truncate">
-                              {track.title}
-                            </span>
-                          </div>
-                          {track.duration && (
-                            <span className="text-gray-500 font-mono text-xs shrink-0 ml-2">
-                              {track.duration}
-                            </span>
-                          )}
-                        </li>
-                      ))}
+                      {sortedTracks.map((track, index) => {
+                        const isSelected = selectedTrack?.title === track.title;
+                        
+                        return (
+                          <li 
+                            key={track.id || index}
+                            onClick={() => handleTrackClick(track)}
+                            className={`flex items-center justify-between text-sm text-gray-300 group p-2 rounded transition-all cursor-pointer ${
+                              isSelected 
+                                ? 'bg-metal-fire/20 border border-metal-fire/50 text-white' 
+                                : 'hover:bg-metal-gray/20 hover:text-white border border-transparent'
+                            }`}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span className={`font-mono text-xs w-8 text-right shrink-0 ${
+                                isSelected ? 'text-metal-fire font-bold' : 'text-metal-fire'
+                              }`}>
+                                {track.position || index + 1}
+                              </span>
+                              <span className="group-hover:text-white transition-colors truncate">
+                                {track.title}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0 ml-2">
+                              {track.duration && (
+                                <span className="text-gray-500 font-mono text-xs">
+                                  {track.duration}
+                                </span>
+                              )}
+                              {isSelected && (
+                                <span className="text-metal-fire text-xs">🎤</span>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
                     </ul>
                   </div>
                 ) : (
