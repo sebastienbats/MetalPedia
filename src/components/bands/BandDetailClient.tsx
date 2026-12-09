@@ -678,21 +678,23 @@ export default function BandDetailClient({
               ✕
             </button>
 
-            {/* PARTIE GAUCHE : POCHETTE OU PAROLES + AUDIO */}
+            {/* ═══════════════════════════════════════════════ */}
+            {/* PARTIE GAUCHE : POCHETTE OU PAROLES            */}
+            {/* ═══════════════════════════════════════════════ */}
             <div className="w-full lg:w-1/2 p-4 sm:p-6 pt-12 sm:pt-14 flex flex-col justify-center bg-black/20 min-h-[400px]">
 
-              {/* Afficher la pochette */}
+              {/* Bouton retour à la pochette */}
               {selectedTrack && (
                 <button
                   onClick={resetTrackSelection}
-                  className="absolute top-2 left-2 z-20 text-xs text-gray-400 hover:text-metal-fire transition-colors bg-black/70 hover:bg-black/90 px-3 py-1.5 rounded-full border border-white/20 flex items-center gap-1"
+                  className="absolute top-14 left-4 z-20 text-xs text-gray-400 hover:text-metal-fire transition-colors bg-black/70 hover:bg-black/90 px-3 py-1.5 rounded-full border border-white/20 flex items-center gap-1"
                 >
-                  ← Album Cover
+                  ← Retour à la pochette
                 </button>
               )}
 
               {!selectedTrack ? (
-                // MODE POCHETTE
+                // 📀 MODE POCHETTE
                 selectedAlbum.image_url ? (
                   <Image
                     src={selectedAlbum.image_url}
@@ -707,33 +709,32 @@ export default function BandDetailClient({
                   <div className="flex items-center justify-center text-7xl text-metal-gray">💿</div>
                 )
               ) : (
-                // MODE PAROLES + AUDIO
+                // 🎤 MODE PAROLES SEULEMENT (Audio déplacé à droite)
                 <div className="w-full h-full flex flex-col">
-                  <div className="mb-2 text-center">
-                    <p className="text-metal-fire font-semibold text-xs sm:text-sm">
+                  <div className="mb-3 text-center">
+                    <p className="text-metal-fire font-semibold text-sm sm:text-base">
                       🎵 {selectedTrack.title}
                     </p>
-                    <p className="text-gray-500 text-[10px] sm:text-xs mt-0.5">
+                    <p className="text-gray-500 text-xs mt-1">
                       {band.name} • {selectedAlbum.title}
                     </p>
                   </div>
 
                   {/* Paroles */}
                   {isLoadingLyrics ? (
-                    <div className="flex items-center justify-center flex-1 py-4">
+                    <div className="flex items-center justify-center flex-1 py-8">
                       <span className="animate-spin text-metal-fire mr-2">⏳</span>
-                      <span className="text-gray-400 text-xs">Chargement des paroles...</span>
+                      <span className="text-gray-400 text-sm">Chargement des paroles...</span>
                     </div>
                   ) : lyricsError ? (
-                    <div className="flex items-center justify-center flex-1 text-center py-4">
+                    <div className="flex items-center justify-center flex-1 text-center py-8">
                       <div>
-                        <p className="text-2xl mb-2">🎤</p>
-                        <p className="text-gray-500 text-xs italic">{lyricsError}</p>
+                        <p className="text-4xl mb-3">🎤</p>
+                        <p className="text-gray-500 text-sm italic">{lyricsError}</p>
                       </div>
                     </div>
                   ) : lyrics.length > 0 ? (
-                    // ✅ CONTENEUR À HAUTEUR FIXE AVEC SCROLL
-                    <div className="flex-1 overflow-hidden min-h-[200px] max-h-[300px] lg:max-h-[400px]">
+                    <div className="flex-1 overflow-hidden min-h-[220px]">
                       <SyncedLyricsViewer
                         lyrics={lyrics}
                         audioRef={audioRef}
@@ -741,73 +742,17 @@ export default function BandDetailClient({
                       />
                     </div>
                   ) : (
-                    <div className="flex items-center justify-center flex-1 py-4">
-                      <p className="text-gray-500 text-xs italic">Aucune parole disponible</p>
+                    <div className="flex items-center justify-center flex-1 py-8">
+                      <p className="text-gray-500 text-sm italic">Aucune parole disponible</p>
                     </div>
                   )}
-
-                  {/* LECTEUR AUDIO (API PIPED) */}
-                  <div className="mt-2">
-                    {isSearchingAudio ? (
-                      <div className="flex items-center justify-center py-2 text-xs text-gray-400">
-                        <span className="animate-spin mr-2">⏳</span>
-                        Recherche de l&apos;audio...
-                      </div>
-                    ) : audioUrl ? (
-                      <div className="p-2 bg-metal-gray/20 rounded-lg border border-metal-fire/30 space-y-1">
-                        <audio
-                          ref={audioRef}
-                          src={audioUrl}
-                          controls
-                          className="w-full h-8 rounded accent-metal-fire"
-                          onError={() => {
-                            setAudioError('Erreur de lecture du flux audio');
-                            setAudioUrl(null);
-                          }}
-                        >
-                          Votre navigateur ne supporte pas l&apos;élément audio.
-                        </audio>
-
-                        <div className="flex flex-wrap items-center justify-center gap-1.5 text-[9px] text-gray-500">
-                          {audioInfo?.quality && (
-                            <span className="px-1.5 py-0.5 bg-metal-gray/30 rounded border border-metal-gray/50">
-                              🎧 {audioInfo.quality}
-                            </span>
-                          )}
-                          {audioInfo?.codec && (
-                            <span className="px-1.5 py-0.5 bg-metal-gray/30 rounded border border-metal-gray/50">
-                              🔊 {audioInfo.codec}
-                            </span>
-                          )}
-                          <span className="px-1.5 py-0.5 bg-red-900/20 rounded border border-red-500/30 text-red-400">
-                            ▶ Source : Piped (YouTube)
-                          </span>
-                        </div>
-                      </div>
-                    ) : audioError ? (
-                      <div className="p-2 bg-red-900/20 border border-red-500/40 rounded-lg text-red-200 text-xs flex items-start gap-2">
-                        <span>⚠️</span>
-                        <div className="flex-1">
-                          <p>{audioError}</p>
-                          <button
-                            onClick={() => handleTrackClick(selectedTrack)}
-                            className="mt-1 text-metal-fire hover:underline"
-                          >
-                            🔄 Réessayer
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <p className="text-center text-[10px] text-gray-500 italic">
-                        Extrait audio non disponible
-                      </p>
-                    )}
-                  </div>
                 </div>
               )}
             </div>
 
-            {/* PARTIE DROITE : INFORMATIONS + TRACKLIST */}
+            {/* ═══════════════════════════════════════════════ */}
+            {/* PARTIE DROITE : INFORMATIONS + AUDIO + TRACKLIST*/}
+            {/* ═══════════════════════════════════════════════ */}
             <div
               className="w-full lg:w-1/2 flex flex-col border-t-2 lg:border-t-0 lg:border-l-2"
               style={{ borderColor: `${pillarMeta.color}60` }}
@@ -817,7 +762,8 @@ export default function BandDetailClient({
                   {selectedAlbum.title}
                 </h3>
 
-                <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 text-xs sm:text-sm text-gray-300 mb-6">
+                {/* INFORMATIONS */}
+                <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 text-xs sm:text-sm text-gray-300 mb-4">
                   <span className="px-2 py-1 rounded-full bg-metal-gray/30 border border-metal-gray capitalize">
                     {selectedAlbum.release_type || 'Album'}
                   </span>
@@ -826,6 +772,64 @@ export default function BandDetailClient({
                       📅 {selectedAlbum.year}
                     </span>
                   )}
+                </div>
+
+                {/* 🆕 LECTEUR AUDIO (API PIPED) - DÉPLACÉ ICI */}
+                <div className="mb-6">
+                  {isSearchingAudio ? (
+                    <div className="flex items-center justify-center py-2 text-xs text-gray-400">
+                      <span className="animate-spin mr-2">⏳</span>
+                      Recherche de l&apos;audio...
+                    </div>
+                  ) : audioUrl ? (
+                    <div className="p-3 bg-metal-gray/20 rounded-lg border border-metal-fire/30 space-y-2">
+                      <audio
+                        ref={audioRef}
+                        src={audioUrl}
+                        controls
+                        className="w-full h-9 rounded accent-metal-fire"
+                        onError={() => {
+                          setAudioError('Erreur de lecture du flux audio');
+                          setAudioUrl(null);
+                        }}
+                      >
+                        Votre navigateur ne supporte pas l&apos;élément audio.
+                      </audio>
+
+                      <div className="flex flex-wrap items-center justify-center gap-1.5 text-[10px] text-gray-500">
+                        {audioInfo?.quality && (
+                          <span className="px-1.5 py-0.5 bg-metal-gray/30 rounded border border-metal-gray/50">
+                            🎧 {audioInfo.quality}
+                          </span>
+                        )}
+                        {audioInfo?.codec && (
+                          <span className="px-1.5 py-0.5 bg-metal-gray/30 rounded border border-metal-gray/50">
+                            🔊 {audioInfo.codec}
+                          </span>
+                        )}
+                        <span className="px-1.5 py-0.5 bg-red-900/20 rounded border border-red-500/30 text-red-400">
+                          ▶ Source : Piped (YouTube)
+                        </span>
+                      </div>
+                    </div>
+                  ) : audioError ? (
+                    <div className="p-3 bg-red-900/20 border border-red-500/40 rounded-lg text-red-200 text-xs flex items-start gap-2">
+                      <span>⚠️</span>
+                      <div className="flex-1">
+                        <p>{audioError}</p>
+                        <button
+                          onClick={() => handleTrackClick(selectedTrack!)}
+                          className="mt-1 text-metal-fire hover:underline"
+                        >
+                          🔄 Réessayer
+                        </button>
+                      </div>
+                    </div>
+                  ) : selectedTrack ? (
+                    <p className="text-center text-[10px] text-gray-500 italic">
+                      Extrait audio non disponible
+                    </p>
+                  ) : null}
                 </div>
 
                 {/* Tracklist dynamique avec tri naturel */}
