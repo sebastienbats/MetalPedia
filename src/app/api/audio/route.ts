@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import * as ytdlImport from '@distube/ytdl-core';
 
+// 🆕 DIAGNOSTIC : Si tu vois ce message dans ton terminal au démarrage ou au premier appel, 
+// la route est bien chargée et reconnue par Next.js !
+console.log('✅ [Audio API] Route chargée avec succès !');
+
 // ✅ Gestion robuste de l'interopérabilité ESM/CommonJS pour @distube/ytdl-core
 const ytdl = (ytdlImport as any).default || ytdlImport;
 
@@ -8,9 +12,9 @@ const ytdl = (ytdlImport as any).default || ytdlImport;
 const INVIDIOUS_INSTANCES = [
   'https://yewtu.be',
   'https://api.invidious.io',
-  'https://invidious.io',
-  'https://redirect.invidious.io',
-  'https://inv.nadeko.net'
+  'https://invidious.fdn.fr',
+  'https://inv.nadeko.net',
+  'https://yt.artemislena.eu'
 ];
 
 export async function GET(req: NextRequest) {
@@ -32,6 +36,8 @@ export async function GET(req: NextRequest) {
     
     // Une requête simple est BEAUCOUP plus efficace sur YouTube/Invidious
     const searchQuery = `${cleanArtist} ${cleanTrack}`;
+    
+    console.log(`[Audio API] 🔍 Recherche pour : "${searchQuery}"`);
     
     let searchResult: any = null;
     let lastError: any = null;
@@ -77,7 +83,7 @@ export async function GET(req: NextRequest) {
     const audioFormats = info.formats.filter((f: any) => f.hasAudio && !f.hasVideo);
     
     if (audioFormats.length === 0) {
-      return NextResponse.json({ error: 'Aucun format audio disponible pour cette vidéo' }, { status: 500 });
+      return NextResponse.json({ error: 'Aucun format audio disponible' }, { status: 500 });
     }
 
     // Trier par qualité (bitrate) et prendre le meilleur
@@ -103,7 +109,7 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     console.error('[Audio API] ❌ Erreur critique:', error);
     return NextResponse.json({ 
-      error: 'Erreur interne du serveur lors de la récupération de l\'audio',
+      error: 'Erreur interne du serveur',
       details: process.env.NODE_ENV === 'development' ? String(error) : undefined
     }, { status: 500 });
   }
