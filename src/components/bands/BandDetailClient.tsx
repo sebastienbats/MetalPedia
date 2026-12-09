@@ -681,13 +681,13 @@ export default function BandDetailClient({
             {/* PARTIE GAUCHE : POCHETTE OU PAROLES + AUDIO */}
             <div className="w-full lg:w-1/2 p-4 sm:p-6 pt-12 sm:pt-14 flex flex-col justify-center bg-black/20 min-h-[400px]">
 
-              {/* Bouton retour à la pochette */}
+              {/* Afficher la pochette */}
               {selectedTrack && (
                 <button
                   onClick={resetTrackSelection}
-                  className="absolute top-14 left-4 z-20 text-xs text-gray-400 hover:text-metal-fire transition-colors bg-black/70 hover:bg-black/90 px-3 py-1.5 rounded-full border border-white/20 flex items-center gap-1"
+                  className="absolute top-2 left-2 z-20 text-xs text-gray-400 hover:text-metal-fire transition-colors bg-black/70 hover:bg-black/90 px-3 py-1.5 rounded-full border border-white/20 flex items-center gap-1"
                 >
-                  ← Retour à la pochette
+                  ← Album Cover
                 </button>
               )}
 
