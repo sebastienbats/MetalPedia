@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
+import * as ytdlImport from '@distube/ytdl-core';
 
-// ✅ CORRECTION : Syntaxe officielle TypeScript pour les modules CommonJS utilisant `export =`
-import ytdl = require('@distube/ytdl-core');
+// ✅ Gestion robuste de l'interopérabilité ESM/CommonJS pour @distube/ytdl-core
+const ytdl = (ytdlImport as any).default || ytdlImport;
 
 // Instances Invidious fiables pour la recherche (alternative légère à YouTube Data API)
 const INVIDIOUS_INSTANCES = [
