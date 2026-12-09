@@ -4,10 +4,9 @@ import { NextRequest, NextResponse } from 'next/server';
 // INSTANCES PIPED (fallback automatique si une instance tombe)
 // ═══════════════════════════════════════════════════════════
 const PipedInstances = [
+  'https://pipedapi.ducks.party',
+  'https://api.piped.private.coffee',
   'https://pipedapi.kavin.rocks',
-  'https://pipedapi.adminforge.de',
-  'https://api.piped.yt',
-  'https://pipedapi.in.projectsegfau.lt',
 ];
 
 let currentInstanceIndex = 0;
