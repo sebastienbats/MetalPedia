@@ -14,7 +14,7 @@ import GraphClient from '@/components/graph/GraphClient';
 import SyncedLyricsViewer, { parseLrc, type LyricLine } from '@/components/ui/SyncedLyricsViewer';
 
 // ═══════════════════════════════════════════════════════════
-// 🆕 TRI NATUREL DES PISTES
+// TYPES & TRI NATUREL DES PISTES
 // ═══════════════════════════════════════════════════════════
 interface TrackData {
   id?: number;
@@ -23,6 +23,14 @@ interface TrackData {
   duration: string | null;
 }
 
+/**
+ * Trie un tableau de pistes par ordre naturel.
+ * Gère correctement les positions numériques ("1", "2", "10")
+ * et alphanumériques ("A1", "A2", "B1", "B2").
+ *
+ * L'option `numeric: true` de localeCompare détecte les nombres
+ * dans les chaînes et les compare comme des valeurs numériques.
+ */
 function sortTracksNaturally(tracks: TrackData[]): TrackData[] {
   return [...tracks].sort((a, b) => {
     const posA = a.position || '';
@@ -85,16 +93,23 @@ export default function BandDetailClient({
   const [albumTracks, setAlbumTracks] = useState<TrackData[]>([]);
   const [isLoadingTracks, setIsLoadingTracks] = useState(false);
 
-  // 🆕 États pour les paroles et l'audio de la piste sélectionnée
+  // États pour la piste sélectionnée + paroles (LRCLIB)
   const [selectedTrack, setSelectedTrack] = useState<TrackData | null>(null);
   const [lyrics, setLyrics] = useState<LyricLine[]>([]);
   const [isLoadingLyrics, setIsLoadingLyrics] = useState(false);
   const [lyricsError, setLyricsError] = useState<string | null>(null);
-  
+
+  // 🆕 États pour l'audio de la piste sélectionnée (API Piped)
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [isSearchingAudio, setIsSearchingAudio] = useState(false);
   const [audioError, setAudioError] = useState<string | null>(null);
-  
+  const [audioInfo, setAudioInfo] = useState<{
+    title?: string;
+    videoId?: string;
+    quality?: string;
+    codec?: string;
+  } | null>(null);
+
   const audioRef = useRef<HTMLAudioElement>(null);
 
   // Tri naturel des pistes mémorisé
@@ -132,16 +147,21 @@ export default function BandDetailClient({
     }
   }, [isMounted, band?.id, recordGamificationView, recordStatsView]);
 
-  // Récupération dynamique des tracks quand un album est sélectionné
+  // ═══════════════════════════════════════════════════════════
+  // RÉCUPÉRATION DES TRACKS QUAND UN ALBUM EST SÉLECTIONNÉ
+  // ═══════════════════════════════════════════════════════════
   useEffect(() => {
     if (selectedAlbum) {
       setIsLoadingTracks(true);
       setAlbumTracks([]);
+      // Réinitialisation complète de la piste / paroles / audio
       setSelectedTrack(null);
       setLyrics([]);
+      setLyricsError(null);
       setAudioUrl(null);
       setAudioError(null);
-      
+      setAudioInfo(null);
+
       fetch(`/api/albums/${selectedAlbum.id}/tracks`)
         .then(res => res.json())
         .then(data => {
@@ -152,7 +172,9 @@ export default function BandDetailClient({
     }
   }, [selectedAlbum]);
 
-  // 🆕 Récupération des paroles quand une piste est sélectionnée
+  // ═══════════════════════════════════════════════════════════
+  // RÉCUPÉRATION DES PAROLES (LRCLIB) QUAND UNE PISTE EST CHOISIE
+  // ═══════════════════════════════════════════════════════════
   useEffect(() => {
     if (selectedTrack && selectedAlbum) {
       setIsLoadingLyrics(true);
@@ -176,10 +198,11 @@ export default function BandDetailClient({
             return;
           }
           const data = await res.json();
-          
+
           if (data.syncedLyrics) {
             setLyrics(parseLrc(data.syncedLyrics));
           } else if (data.plainLyrics) {
+            // Fallback : paroles simples non synchronisées
             setLyrics([{ time: 0, text: data.plainLyrics }]);
           } else {
             setLyricsError('Aucune parole disponible pour cette piste');
@@ -193,19 +216,9 @@ export default function BandDetailClient({
     }
   }, [selectedTrack, selectedAlbum, band.name]);
 
-  // 🆕 Effet pour gérer la lecture automatique quand l'URL audio change
-  useEffect(() => {
-    if (audioUrl && audioRef.current) {
-      audioRef.current.load();
-      const playPromise = audioRef.current.play();
-      if (playPromise !== undefined) {
-        playPromise.catch(err => {
-          console.warn('Lecture automatique bloquée par le navigateur:', err);
-        });
-      }
-    }
-  }, [audioUrl]);
-
+  // ═══════════════════════════════════════════════════════════
+  // HELPERS IMAGES / STATUT / TABS
+  // ═══════════════════════════════════════════════════════════
   const handleBandImageError = () => setBandImageError(true);
   const handleAlbumImageError = (albumId: number) => {
     setAlbumImageErrors(prev => new Set(prev).add(albumId));
@@ -236,6 +249,9 @@ export default function BandDetailClient({
     { id: 'similar', label: 'Groupes similaires 🕸️' },
   ], [albums.length, members.length]);
 
+  // ═══════════════════════════════════════════════════════════
+  // TRADUCTION DE LA BIOGRAPHIE
+  // ═══════════════════════════════════════════════════════════
   const handleTranslate = async () => {
     if (!band.biography) return;
     setIsTranslating(true);
@@ -264,43 +280,78 @@ export default function BandDetailClient({
     }
   };
 
-  // 🆕 Handler pour cliquer sur une piste et charger l'audio via InnerTube
-  const handleTrackClick = async (track: TrackData) => {
-    if (selectedTrack?.title === track.title) {
-      // Si on reclique sur la même piste, on arrête la lecture et on réinitialise
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current.currentTime = 0;
-      }
-      setSelectedTrack(null);
-      setAudioUrl(null);
-      setAudioError(null);
-    } else {
-      setSelectedTrack(track);
-      setAudioUrl(null);
-      setAudioError(null);
-      setIsSearchingAudio(true);
-      
-      try {
-        const params = new URLSearchParams({
-          artist: band.name,
-          track: track.title,
-        });
+  // ═══════════════════════════════════════════════════════════
+  // 🆕 FERMETURE / RÉINITIALISATION DU LECTEUR
+  // ═══════════════════════════════════════════════════════════
+  const stopAudio = () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+  };
 
-        const res = await fetch(`/api/audio?${params.toString()}`);
-        const data = await res.json();
-        
-        if (res.ok && data.audioUrl) {
-          setAudioUrl(data.audioUrl);
-        } else {
-          setAudioError(data.error || 'Audio non disponible pour cette piste');
-        }
-      } catch (err) {
-        console.error('Erreur recherche audio:', err);
-        setAudioError('Erreur de connexion lors de la récupération de l\'audio');
-      } finally {
-        setIsSearchingAudio(false);
+  const resetTrackSelection = () => {
+    stopAudio();
+    setSelectedTrack(null);
+    setLyrics([]);
+    setLyricsError(null);
+    setAudioUrl(null);
+    setAudioError(null);
+    setAudioInfo(null);
+  };
+
+  const closeAlbumModal = () => {
+    stopAudio();
+    setSelectedAlbum(null);
+    setSelectedTrack(null);
+    setAudioUrl(null);
+    setAudioError(null);
+    setAudioInfo(null);
+  };
+
+  // ═══════════════════════════════════════════════════════════
+  // 🆕 CLIC SUR UNE PISTE → PAROLES (LRCLIB) + AUDIO (PIPED)
+  // ═══════════════════════════════════════════════════════════
+  const handleTrackClick = async (track: TrackData) => {
+    // Re-clic sur la même piste → retour à la pochette
+    if (selectedTrack?.title === track.title) {
+      resetTrackSelection();
+      return;
+    }
+
+    stopAudio();
+    setSelectedTrack(track);
+    setAudioUrl(null);
+    setAudioError(null);
+    setAudioInfo(null);
+    setIsSearchingAudio(true);
+
+    try {
+      const params = new URLSearchParams({
+        artist: band.name,
+        track: track.title,
+        album: selectedAlbum?.title || '',
+      });
+
+      const res = await fetch(`/api/audio?${params.toString()}`);
+      const data = await res.json();
+
+      if (res.ok && data.audioUrl) {
+        setAudioUrl(data.audioUrl);
+        setAudioInfo({
+          title: data.title,
+          videoId: data.videoId,
+          quality: data.quality,
+          codec: data.codec,
+        });
+      } else {
+        setAudioError(data.error || 'Audio non disponible pour cette piste');
       }
+    } catch (err) {
+      console.error('Erreur recherche audio:', err);
+      setAudioError('Erreur de connexion lors de la récupération de l\'audio');
+    } finally {
+      setIsSearchingAudio(false);
     }
   };
 
@@ -310,20 +361,23 @@ export default function BandDetailClient({
 
   return (
     <div className="w-full px-2 py-6 sm:px-4 sm:py-12 space-y-6 sm:space-y-8" suppressHydrationWarning>
-      
+
       <header className="text-center mb-4 sm:mb-6">
         <h1 className="font-metal text-2xl sm:text-4xl text-metal-fire mb-2">
           Fiche du groupe
         </h1>
       </header>
 
+      {/* ═══════════════════════════════════════════════════ */}
+      {/* EN-TÊTE DU GROUPE                                   */}
+      {/* ═══════════════════════════════════════════════════ */}
       <div className="metal-card p-3 sm:p-4 relative overflow-hidden">
         <div className="absolute top-0 right-0 p-4 opacity-10 pointer-events-none">
           <span className="text-9xl font-black text-white">{band.name.charAt(0)}</span>
         </div>
-        
+
         <div className="relative z-10 flex flex-col sm:flex-row gap-4 sm:gap-6 items-start sm:items-center">
-          <div 
+          <div
             className={`w-24 h-24 sm:w-40 sm:h-40 rounded-lg overflow-hidden shrink-0 shadow-2xl border border-metal-gray bg-gradient-to-br from-metal-blood to-metal-rust flex items-center justify-center relative ${
               hasValidBandImage ? 'cursor-pointer hover:scale-105 transition-transform duration-300' : ''
             }`}
@@ -333,7 +387,7 @@ export default function BandDetailClient({
             <span className="absolute inset-0 flex items-center justify-center text-3xl sm:text-5xl font-black text-white drop-shadow-lg z-0">
               {band.name.substring(0, 2).toUpperCase()}
             </span>
-            
+
             {hasValidBandImage && (
               <>
                 <Image
@@ -368,12 +422,12 @@ export default function BandDetailClient({
               <span className="flex items-center gap-1 text-gray-300">
                 🎸 {band.genre}
               </span>
-              <span 
+              <span
                 className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold border"
-                style={{ 
-                  backgroundColor: `${pillarMeta.color}20`, 
-                  borderColor: pillarMeta.color, 
-                  color: pillarMeta.color 
+                style={{
+                  backgroundColor: `${pillarMeta.color}20`,
+                  borderColor: pillarMeta.color,
+                  color: pillarMeta.color
                 }}
               >
                 <span>{pillarMeta.icon}</span>
@@ -398,6 +452,9 @@ export default function BandDetailClient({
         </div>
       </div>
 
+      {/* ═══════════════════════════════════════════════════ */}
+      {/* ONGLETS                                             */}
+      {/* ═══════════════════════════════════════════════════ */}
       <div className="border-b border-metal-gray">
         <nav className="flex gap-4 sm:gap-6 overflow-x-auto">
           {tabs.map((tab) => (
@@ -418,12 +475,14 @@ export default function BandDetailClient({
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
         <div className="lg:col-span-2 min-h-[300px]" suppressHydrationWarning>
+
+          {/* ─── BIOGRAPHIE ─── */}
           {activeTab === 'about' && (
             <div className="metal-card p-4 sm:p-6">
               <h3 className="font-serif text-lg sm:text-xl mb-3 sm:mb-4 text-metal-rust flex items-center gap-2 flex-wrap">
                 📜 Biographie
                 {band.biography && (
-                  <button 
+                  <button
                     onClick={handleTranslate}
                     disabled={isTranslating}
                     className="text-xs font-sans font-normal text-gray-300 bg-metal-gray/30 hover:bg-metal-fire/20 hover:text-metal-fire px-2 py-1 rounded border border-metal-gray/50 transition-all flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -442,32 +501,33 @@ export default function BandDetailClient({
                 )}
               </h3>
               <p className="text-gray-300 text-sm sm:text-base leading-relaxed whitespace-pre-line">
-                {isTranslating 
-                  ? 'Chargement de la traduction...' 
+                {isTranslating
+                  ? 'Chargement de la traduction...'
                   : (translatedBio || band.biography || 'Aucune biographie disponible pour ce groupe pour le moment.')
                 }
               </p>
             </div>
           )}
 
+          {/* ─── DISCOGRAPHIE ─── */}
           {activeTab === 'albums' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
               {albums.length > 0 ? (
                 albums.map((album) => {
-                  const hasAlbumImage = isMounted && 
+                  const hasAlbumImage = isMounted &&
                     !albumImageErrors.has(album.id) &&
-                    album.image_url && 
-                    typeof album.image_url === 'string' && 
+                    album.image_url &&
+                    typeof album.image_url === 'string' &&
                     album.image_url.trim() !== '';
-                  
+
                   return (
-                    <div 
-                      key={album.id} 
+                    <div
+                      key={album.id}
                       className="metal-card p-3 sm:p-4 hover:border-metal-fire/50 transition-colors cursor-pointer"
                       onClick={() => setSelectedAlbum(album)}
                     >
                       <div className="flex items-start gap-3">
-                        <div 
+                        <div
                           className="w-16 h-16 rounded bg-metal-gray flex items-center justify-center text-2xl shrink-0 overflow-hidden relative"
                           suppressHydrationWarning
                         >
@@ -506,6 +566,7 @@ export default function BandDetailClient({
             </div>
           )}
 
+          {/* ─── MEMBRES ─── */}
           {activeTab === 'members' && (
             <div className="metal-card p-4 sm:p-6">
               {members.length > 0 ? (
@@ -537,12 +598,14 @@ export default function BandDetailClient({
             </div>
           )}
 
+          {/* ─── AVIS ─── */}
           {activeTab === 'reviews' && (
             <div>
               <ReviewList bandId={band.id} />
             </div>
           )}
 
+          {/* ─── GROUPES SIMILAIRES ─── */}
           {activeTab === 'similar' && (
             <div>
               <GraphClient
@@ -557,8 +620,10 @@ export default function BandDetailClient({
           )}
         </div>
 
+        {/* ─── SIDEBAR ─── */}
         <div className="space-y-4 sm:space-y-6">
           <ConcertsWidget bandId={band.id} bandName={band.name} />
+
           <div className="metal-card p-4 sm:p-6 border border-metal-gray">
             <h3 className="font-serif text-base sm:text-lg text-gray-200 mb-2 sm:mb-3">💡 Progression</h3>
             <p className="text-xs sm:text-sm text-gray-400">
@@ -573,7 +638,7 @@ export default function BandDetailClient({
       </div>
 
       {/* ═══════════════════════════════════════════════════ */}
-      {/* Modale d'image du groupe                           */}
+      {/* MODALE D'IMAGE DU GROUPE                            */}
       {/* ═══════════════════════════════════════════════════ */}
       {isImageModalOpen && hasValidBandImage && (
         <div
@@ -622,21 +687,15 @@ export default function BandDetailClient({
       )}
 
       {/* ═══════════════════════════════════════════════════ */}
-      {/* Modale d'image d'album avec Tracklist et Audio     */}
+      {/* MODALE D'ALBUM : POCHETTE / PAROLES + AUDIO / TRACKLIST */}
       {/* ═══════════════════════════════════════════════════ */}
       {selectedAlbum && (
         <div
           className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-black/90 backdrop-blur-md !mt-0 overflow-y-auto"
-          onClick={() => {
-            setSelectedAlbum(null);
-            if (audioRef.current) {
-              audioRef.current.pause();
-              audioRef.current.currentTime = 0;
-            }
-          }}
+          onClick={closeAlbumModal}
         >
           <div
-            className="relative flex flex-col lg:flex-row items-center lg:items-start rounded-xl border-2 overflow-hidden w-full max-w-5xl my-auto"
+            className="relative flex flex-col lg:flex-row items-stretch rounded-xl border-2 overflow-hidden w-full max-w-5xl my-auto"
             style={{
               borderColor: pillarMeta.color,
               boxShadow: `0 0 40px 8px ${pillarMeta.color}80, 0 0 80px 16px ${pillarMeta.color}40`,
@@ -645,43 +704,155 @@ export default function BandDetailClient({
             onClick={(e) => e.stopPropagation()}
           >
             <button
-              onClick={() => {
-                setSelectedAlbum(null);
-                if (audioRef.current) {
-                  audioRef.current.pause();
-                  audioRef.current.currentTime = 0;
-                }
-              }}
+              onClick={closeAlbumModal}
               className="absolute top-2 right-2 z-30 text-white hover:text-metal-fire transition-colors text-2xl sm:text-3xl bg-black/70 hover:bg-black/90 rounded-full w-9 h-9 sm:w-11 sm:h-11 flex items-center justify-center border border-white/20"
               aria-label="Fermer"
             >
               ✕
             </button>
-            
-            {/* Partie Gauche : Image de l'album */}
-            <div className="w-full lg:w-1/2 p-4 sm:p-6 pt-12 sm:pt-14 flex justify-center bg-black/20">
-              <Image
-                src={selectedAlbum.image_url!}
-                alt={`Pochette de ${selectedAlbum.title}`}
-                width={800}
-                height={800}
-                className="object-contain w-full max-h-[50vh] lg:max-h-[70vh] drop-shadow-2xl"
-                priority
-                unoptimized
-              />
+
+            {/* ═══════════════════════════════════════════════ */}
+            {/* PARTIE GAUCHE : POCHETTE OU PAROLES + AUDIO      */}
+            {/* ═══════════════════════════════════════════════ */}
+            <div className="w-full lg:w-1/2 p-4 sm:p-6 pt-12 sm:pt-14 flex flex-col justify-center bg-black/20 min-h-[400px]">
+
+              {/* Bouton retour à la pochette */}
+              {selectedTrack && (
+                <button
+                  onClick={resetTrackSelection}
+                  className="absolute top-14 left-4 z-20 text-xs text-gray-400 hover:text-metal-fire transition-colors bg-black/70 hover:bg-black/90 px-3 py-1.5 rounded-full border border-white/20 flex items-center gap-1"
+                >
+                  ← Retour à la pochette
+                </button>
+              )}
+
+              {!selectedTrack ? (
+                // 📀 MODE POCHETTE
+                selectedAlbum.image_url ? (
+                  <Image
+                    src={selectedAlbum.image_url}
+                    alt={`Pochette de ${selectedAlbum.title}`}
+                    width={800}
+                    height={800}
+                    className="object-contain w-full max-h-[50vh] lg:max-h-[70vh] drop-shadow-2xl mx-auto"
+                    priority
+                    unoptimized
+                  />
+                ) : (
+                  <div className="flex items-center justify-center text-7xl text-metal-gray">💿</div>
+                )
+              ) : (
+                // 🎤 MODE PAROLES + AUDIO
+                <div className="w-full h-full flex flex-col">
+                  <div className="mb-3 text-center">
+                    <p className="text-metal-fire font-semibold text-sm sm:text-base">
+                      🎵 {selectedTrack.title}
+                    </p>
+                    <p className="text-gray-500 text-xs mt-1">
+                      {band.name} • {selectedAlbum.title}
+                    </p>
+                  </div>
+
+                  {/* Paroles */}
+                  {isLoadingLyrics ? (
+                    <div className="flex items-center justify-center flex-1 py-8">
+                      <span className="animate-spin text-metal-fire mr-2">⏳</span>
+                      <span className="text-gray-400 text-sm">Chargement des paroles...</span>
+                    </div>
+                  ) : lyricsError ? (
+                    <div className="flex items-center justify-center flex-1 text-center py-8">
+                      <div>
+                        <p className="text-4xl mb-3">🎤</p>
+                        <p className="text-gray-500 text-sm italic">{lyricsError}</p>
+                      </div>
+                    </div>
+                  ) : lyrics.length > 0 ? (
+                    <div className="flex-1 overflow-hidden min-h-[220px]">
+                      <SyncedLyricsViewer
+                        lyrics={lyrics}
+                        audioRef={audioRef}
+                        className="h-full"
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-center flex-1 py-8">
+                      <p className="text-gray-500 text-sm italic">Aucune parole disponible</p>
+                    </div>
+                  )}
+
+                  {/* 🆕 LECTEUR AUDIO (API PIPED) */}
+                  <div className="mt-4">
+                    {isSearchingAudio ? (
+                      <div className="flex items-center justify-center py-3 text-xs text-gray-400">
+                        <span className="animate-spin mr-2">⏳</span>
+                        Recherche de l&apos;audio...
+                      </div>
+                    ) : audioUrl ? (
+                      <div className="p-3 bg-metal-gray/20 rounded-lg border border-metal-fire/30 space-y-2">
+                        <audio
+                          ref={audioRef}
+                          src={audioUrl}
+                          controls
+                          className="w-full h-10 rounded accent-metal-fire"
+                          onError={() => {
+                            setAudioError('Erreur de lecture du flux audio');
+                            setAudioUrl(null);
+                          }}
+                        >
+                          Votre navigateur ne supporte pas l&apos;élément audio.
+                        </audio>
+
+                        <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] text-gray-500">
+                          {audioInfo?.quality && (
+                            <span className="px-2 py-0.5 bg-metal-gray/30 rounded border border-metal-gray/50">
+                              🎧 {audioInfo.quality}
+                            </span>
+                          )}
+                          {audioInfo?.codec && (
+                            <span className="px-2 py-0.5 bg-metal-gray/30 rounded border border-metal-gray/50">
+                              🔊 {audioInfo.codec}
+                            </span>
+                          )}
+                          <span className="px-2 py-0.5 bg-red-900/20 rounded border border-red-500/30 text-red-400">
+                            ▶ Source : Piped (YouTube)
+                          </span>
+                        </div>
+                      </div>
+                    ) : audioError ? (
+                      <div className="p-3 bg-red-900/20 border border-red-500/40 rounded-lg text-red-200 text-xs flex items-start gap-2">
+                        <span>⚠️</span>
+                        <div className="flex-1">
+                          <p>{audioError}</p>
+                          <button
+                            onClick={() => handleTrackClick(selectedTrack)}
+                            className="mt-1 text-metal-fire hover:underline"
+                          >
+                            🔄 Réessayer
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-center text-xs text-gray-500 italic">
+                        Extrait audio non disponible
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
-            
-            {/* Partie Droite : Informations et Tracklist */}
+
+            {/* ═══════════════════════════════════════════════ */}
+            {/* PARTIE DROITE : INFORMATIONS + TRACKLIST        */}
+            {/* ═══════════════════════════════════════════════ */}
             <div
               className="w-full lg:w-1/2 flex flex-col border-t-2 lg:border-t-0 lg:border-l-2"
-              style={{
-                borderColor: `${pillarMeta.color}60`,
-              }}
+              style={{ borderColor: `${pillarMeta.color}60` }}
             >
               <div className="p-4 sm:p-6 pt-12 sm:pt-14 lg:pt-10 flex-1 overflow-y-auto max-h-[50vh] lg:max-h-[70vh] scrollbar-thin scrollbar-thumb-metal-gray scrollbar-track-transparent">
                 <h3 className="text-white font-metal text-xl sm:text-2xl text-center lg:text-left mb-4">
                   {selectedAlbum.title}
                 </h3>
+
                 <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 text-xs sm:text-sm text-gray-300 mb-6">
                   <span className="px-2 py-1 rounded-full bg-metal-gray/30 border border-metal-gray capitalize">
                     {selectedAlbum.release_type || 'Album'}
@@ -707,14 +878,16 @@ export default function BandDetailClient({
                     <ul className="space-y-1.5">
                       {sortedTracks.map((track, index) => {
                         const isSelected = selectedTrack?.title === track.title;
+                        const isPlaying = isSelected && !!audioUrl && !audioError;
+
                         return (
                           <li
                             key={track.id || index}
                             onClick={() => handleTrackClick(track)}
-                            className={`flex items-center justify-between text-sm group p-2 rounded transition-colors cursor-pointer ${
-                              isSelected 
-                                ? 'bg-metal-fire/20 border border-metal-fire/50 text-white' 
-                                : 'text-gray-300 hover:bg-metal-gray/20 hover:text-white'
+                            className={`flex items-center justify-between text-sm p-2 rounded transition-all cursor-pointer group ${
+                              isSelected
+                                ? 'bg-metal-fire/20 border border-metal-fire/50 text-white'
+                                : 'text-gray-300 hover:bg-metal-gray/20 hover:text-white border border-transparent'
                             }`}
                           >
                             <div className="flex items-center gap-3 min-w-0">
@@ -737,32 +910,23 @@ export default function BandDetailClient({
                                   {track.duration}
                                 </span>
                               )}
-                              {isSelected && audioUrl && !isSearchingAudio && (
-                                <span className="text-metal-fire text-xs">▶️</span>
+                              {isPlaying && (
+                                <span className="text-metal-fire text-xs animate-pulse">▶️</span>
+                              )}
+                              {isSelected && !isPlaying && !isSearchingAudio && (
+                                <span className="text-metal-fire text-xs">🎤</span>
+                              )}
+                              {isSelected && audioError && (
+                                <span className="text-red-500 text-xs">⚠️</span>
                               )}
                             </div>
                           </li>
                         );
                       })}
                     </ul>
-                    
-                    {/* 🆕 Lecteur Audio Invisible pour la piste sélectionnée */}
-                    {audioUrl && (
-                      <audio
-                        ref={audioRef}
-                        src={audioUrl}
-                        className="hidden"
-                        onError={() => setAudioError('Erreur de lecture du flux audio (format non supporté ou blocage CORS)')}
-                      />
-                    )}
-                    
-                    {/* 🆕 Message d'erreur audio */}
-                    {audioError && (
-                      <div className="mt-4 p-3 bg-red-900/30 border border-red-500/50 rounded text-red-200 text-sm flex items-center gap-2">
-                        <span>⚠️</span>
-                        <span>{audioError}</span>
-                      </div>
-                    )}
+                    <p className="mt-4 text-[10px] text-gray-600 italic text-center lg:text-left">
+                      💡 Clique sur une piste pour afficher les paroles et lancer l&apos;audio
+                    </p>
                   </div>
                 ) : (
                   <p className="text-gray-500 text-sm italic text-center lg:text-left">
