@@ -12,12 +12,23 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    // Construction de l'URL lrclib avec les paramètres disponibles
+    // 🆕 NETTOYAGE DES TITRES : Supprime les mentions entre parenthèses et les espaces superflus
+    // Ex: "Highway To Hell (Germany)" devient "Highway To Hell"
+    // Ex: "Riff Raff (Glasgow)" devient "Riff Raff"
+    const cleanArtist = artist.replace(/\s*\([^)]*\)/g, '').trim();
+    const cleanTrack = track.replace(/\s*\([^)]*\)/g, '').trim();
+    const cleanAlbum = album ? album.replace(/\s*\([^)]*\)/g, '').trim() : '';
+
+    // Construction de l'URL lrclib avec les paramètres nettoyés
     const url = new URL('https://lrclib.net/api/get');
-    url.searchParams.append('artist_name', artist);
-    url.searchParams.append('track_name', track);
-    if (album) url.searchParams.append('album_name', album);
-    if (duration) url.searchParams.append('duration', duration);
+    url.searchParams.append('artist_name', cleanArtist);
+    url.searchParams.append('track_name', cleanTrack);
+    if (cleanAlbum) {
+      url.searchParams.append('album_name', cleanAlbum);
+    }
+    if (duration) {
+      url.searchParams.append('duration', duration);
+    }
 
     const response = await fetch(url.toString(), {
       // Cache les résultats pendant 24h (86400s) pour économiser les requêtes
@@ -26,7 +37,7 @@ export async function GET(req: NextRequest) {
 
     if (!response.ok) {
       if (response.status === 404) {
-        return NextResponse.json({ error: 'Lyrics not found' }, { status: 404 });
+        return NextResponse.json({ error: 'Paroles non trouvées sur LRCLIB' }, { status: 404 });
       }
       throw new Error(`lrclib API error: ${response.status}`);
     }
@@ -40,7 +51,7 @@ export async function GET(req: NextRequest) {
     });
 
   } catch (error) {
-    console.error('Erreur lors de la récupération des paroles:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    console.error('[Lyrics API] ❌ Erreur lors de la récupération des paroles:', error);
+    return NextResponse.json({ error: 'Erreur interne du serveur' }, { status: 500 });
   }
 }
