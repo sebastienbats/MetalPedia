@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import ytdl from '@distube/ytdl-core';
+// ✅ CORRECTION : Utiliser import * as pour les modules CommonJS sans export default
+import * as ytdl from '@distube/ytdl-core';
 
 // Instances Invidious fiables pour la recherche (alternative légère à YouTube Data API)
 const INVIDIOUS_INSTANCES = [
@@ -64,14 +65,14 @@ export async function GET(req: NextRequest) {
     const info = await ytdl.getInfo(`https://www.youtube.com/watch?v=${videoId}`);
     
     // Filtrer pour obtenir uniquement les formats audio purs (sans flux vidéo pour économiser la bande passante)
-    const audioFormats = info.formats.filter(f => f.hasAudio && !f.hasVideo);
+    const audioFormats = info.formats.filter((f: any) => f.hasAudio && !f.hasVideo);
     
     if (audioFormats.length === 0) {
       return NextResponse.json({ error: 'Aucun format audio disponible pour cette vidéo' }, { status: 500 });
     }
 
     // Trier par qualité (bitrate) et prendre le meilleur
-    audioFormats.sort((a, b) => (b.audioBitrate || 0) - (a.audioBitrate || 0));
+    audioFormats.sort((a: any, b: any) => (b.audioBitrate || 0) - (a.audioBitrate || 0));
     const bestFormat = audioFormats[0];
 
     // L'URL est déjà déchiffrée et prête à l'emploi par ytdl-core
