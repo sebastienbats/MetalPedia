@@ -24,7 +24,14 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const searchQuery = `${artist} - ${track}${album ? ` (${album})` : ''} official audio`;
+    // 🆕 NETTOYAGE DES TITRES : Supprime les mentions entre parenthèses et les espaces superflus
+    // Ex: "Highway To Hell (Germany)" devient "Highway To Hell"
+    // Ex: "Riff Raff (Glasgow)" devient "Riff Raff"
+    const cleanArtist = artist.replace(/\s*\([^)]*\)/g, '').trim();
+    const cleanTrack = track.replace(/\s*\([^)]*\)/g, '').trim();
+    
+    // Une requête simple est BEAUCOUP plus efficace sur YouTube/Invidious
+    const searchQuery = `${cleanArtist} ${cleanTrack}`;
     
     let searchResult: any = null;
     let lastError: any = null;
@@ -56,7 +63,7 @@ export async function GET(req: NextRequest) {
     }
 
     if (!searchResult) {
-      console.error('[Audio API] ❌ Échec de la recherche sur toutes les instances Invidious:', lastError);
+      console.warn(`[Audio API] ⚠️ Aucune vidéo trouvée pour: "${searchQuery}"`);
       return NextResponse.json({ error: 'Piste introuvable sur YouTube' }, { status: 404 });
     }
 
