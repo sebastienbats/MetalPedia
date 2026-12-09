@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-// ✅ CORRECTION : Utiliser import * as pour les modules CommonJS sans export default
-import * as ytdl from '@distube/ytdl-core';
+// ✅ CORRECTION : Import par défaut, qui contient aussi la méthode .getInfo()
+import ytdl from '@distube/ytdl-core';
 
 // Instances Invidious fiables pour la recherche (alternative légère à YouTube Data API)
 const INVIDIOUS_INSTANCES = [
