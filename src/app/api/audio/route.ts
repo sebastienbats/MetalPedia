@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-// ✅ CORRECTION : Import par défaut, qui contient aussi la méthode .getInfo()
-import ytdl from '@distube/ytdl-core';
+
+// ✅ CORRECTION : Syntaxe officielle TypeScript pour les modules CommonJS utilisant `export =`
+import ytdl = require('@distube/ytdl-core');
 
 // Instances Invidious fiables pour la recherche (alternative légère à YouTube Data API)
 const INVIDIOUS_INSTANCES = [
