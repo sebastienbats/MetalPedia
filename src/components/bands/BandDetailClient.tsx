@@ -23,14 +23,6 @@ interface TrackData {
   duration: string | null;
 }
 
-/**
- * Trie un tableau de pistes par ordre naturel.
- * Gère correctement les positions numériques ("1", "2", "10")
- * et alphanumériques ("A1", "A2", "B1", "B2").
- *
- * L'option `numeric: true` de localeCompare détecte les nombres
- * dans les chaînes et les compare comme des valeurs numériques.
- */
 function sortTracksNaturally(tracks: TrackData[]): TrackData[] {
   return [...tracks].sort((a, b) => {
     const posA = a.position || '';
@@ -99,7 +91,7 @@ export default function BandDetailClient({
   const [isLoadingLyrics, setIsLoadingLyrics] = useState(false);
   const [lyricsError, setLyricsError] = useState<string | null>(null);
 
-  // 🆕 États pour l'audio de la piste sélectionnée (API Piped)
+  // États pour l'audio de la piste sélectionnée (API Piped)
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [isSearchingAudio, setIsSearchingAudio] = useState(false);
   const [audioError, setAudioError] = useState<string | null>(null);
@@ -147,14 +139,11 @@ export default function BandDetailClient({
     }
   }, [isMounted, band?.id, recordGamificationView, recordStatsView]);
 
-  // ═══════════════════════════════════════════════════════════
-  // RÉCUPÉRATION DES TRACKS QUAND UN ALBUM EST SÉLECTIONNÉ
-  // ═══════════════════════════════════════════════════════════
+  // Récupération dynamique des tracks quand un album est sélectionné
   useEffect(() => {
     if (selectedAlbum) {
       setIsLoadingTracks(true);
       setAlbumTracks([]);
-      // Réinitialisation complète de la piste / paroles / audio
       setSelectedTrack(null);
       setLyrics([]);
       setLyricsError(null);
@@ -172,9 +161,7 @@ export default function BandDetailClient({
     }
   }, [selectedAlbum]);
 
-  // ═══════════════════════════════════════════════════════════
-  // RÉCUPÉRATION DES PAROLES (LRCLIB) QUAND UNE PISTE EST CHOISIE
-  // ═══════════════════════════════════════════════════════════
+  // Récupération des paroles (LRCLIB) quand une piste est choisie
   useEffect(() => {
     if (selectedTrack && selectedAlbum) {
       setIsLoadingLyrics(true);
@@ -202,7 +189,6 @@ export default function BandDetailClient({
           if (data.syncedLyrics) {
             setLyrics(parseLrc(data.syncedLyrics));
           } else if (data.plainLyrics) {
-            // Fallback : paroles simples non synchronisées
             setLyrics([{ time: 0, text: data.plainLyrics }]);
           } else {
             setLyricsError('Aucune parole disponible pour cette piste');
@@ -216,9 +202,6 @@ export default function BandDetailClient({
     }
   }, [selectedTrack, selectedAlbum, band.name]);
 
-  // ═══════════════════════════════════════════════════════════
-  // HELPERS IMAGES / STATUT / TABS
-  // ═══════════════════════════════════════════════════════════
   const handleBandImageError = () => setBandImageError(true);
   const handleAlbumImageError = (albumId: number) => {
     setAlbumImageErrors(prev => new Set(prev).add(albumId));
@@ -249,9 +232,6 @@ export default function BandDetailClient({
     { id: 'similar', label: 'Groupes similaires 🕸️' },
   ], [albums.length, members.length]);
 
-  // ═══════════════════════════════════════════════════════════
-  // TRADUCTION DE LA BIOGRAPHIE
-  // ═══════════════════════════════════════════════════════════
   const handleTranslate = async () => {
     if (!band.biography) return;
     setIsTranslating(true);
@@ -280,9 +260,7 @@ export default function BandDetailClient({
     }
   };
 
-  // ═══════════════════════════════════════════════════════════
-  // 🆕 FERMETURE / RÉINITIALISATION DU LECTEUR
-  // ═══════════════════════════════════════════════════════════
+  // FERMETURE / RÉINITIALISATION DU LECTEUR
   const stopAudio = () => {
     if (audioRef.current) {
       audioRef.current.pause();
@@ -309,11 +287,8 @@ export default function BandDetailClient({
     setAudioInfo(null);
   };
 
-  // ═══════════════════════════════════════════════════════════
-  // 🆕 CLIC SUR UNE PISTE → PAROLES (LRCLIB) + AUDIO (PIPED)
-  // ═══════════════════════════════════════════════════════════
+  // CLIC SUR UNE PISTE → PAROLES (LRCLIB) + AUDIO (PIPED)
   const handleTrackClick = async (track: TrackData) => {
-    // Re-clic sur la même piste → retour à la pochette
     if (selectedTrack?.title === track.title) {
       resetTrackSelection();
       return;
@@ -368,9 +343,7 @@ export default function BandDetailClient({
         </h1>
       </header>
 
-      {/* ═══════════════════════════════════════════════════ */}
-      {/* EN-TÊTE DU GROUPE                                   */}
-      {/* ═══════════════════════════════════════════════════ */}
+      {/* EN-TÊTE DU GROUPE */}
       <div className="metal-card p-3 sm:p-4 relative overflow-hidden">
         <div className="absolute top-0 right-0 p-4 opacity-10 pointer-events-none">
           <span className="text-9xl font-black text-white">{band.name.charAt(0)}</span>
@@ -452,9 +425,7 @@ export default function BandDetailClient({
         </div>
       </div>
 
-      {/* ═══════════════════════════════════════════════════ */}
-      {/* ONGLETS                                             */}
-      {/* ═══════════════════════════════════════════════════ */}
+      {/* ONGLETS */}
       <div className="border-b border-metal-gray">
         <nav className="flex gap-4 sm:gap-6 overflow-x-auto">
           {tabs.map((tab) => (
@@ -476,7 +447,7 @@ export default function BandDetailClient({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
         <div className="lg:col-span-2 min-h-[300px]" suppressHydrationWarning>
 
-          {/* ─── BIOGRAPHIE ─── */}
+          {/* BIOGRAPHIE */}
           {activeTab === 'about' && (
             <div className="metal-card p-4 sm:p-6">
               <h3 className="font-serif text-lg sm:text-xl mb-3 sm:mb-4 text-metal-rust flex items-center gap-2 flex-wrap">
@@ -509,7 +480,7 @@ export default function BandDetailClient({
             </div>
           )}
 
-          {/* ─── DISCOGRAPHIE ─── */}
+          {/* DISCOGRAPHIE */}
           {activeTab === 'albums' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
               {albums.length > 0 ? (
@@ -566,7 +537,7 @@ export default function BandDetailClient({
             </div>
           )}
 
-          {/* ─── MEMBRES ─── */}
+          {/* MEMBRES */}
           {activeTab === 'members' && (
             <div className="metal-card p-4 sm:p-6">
               {members.length > 0 ? (
@@ -598,14 +569,14 @@ export default function BandDetailClient({
             </div>
           )}
 
-          {/* ─── AVIS ─── */}
+          {/* AVIS */}
           {activeTab === 'reviews' && (
             <div>
               <ReviewList bandId={band.id} />
             </div>
           )}
 
-          {/* ─── GROUPES SIMILAIRES ─── */}
+          {/* GROUPES SIMILAIRES */}
           {activeTab === 'similar' && (
             <div>
               <GraphClient
@@ -620,7 +591,7 @@ export default function BandDetailClient({
           )}
         </div>
 
-        {/* ─── SIDEBAR ─── */}
+        {/* SIDEBAR */}
         <div className="space-y-4 sm:space-y-6">
           <ConcertsWidget bandId={band.id} bandName={band.name} />
 
@@ -637,9 +608,7 @@ export default function BandDetailClient({
         </div>
       </div>
 
-      {/* ═══════════════════════════════════════════════════ */}
-      {/* MODALE D'IMAGE DU GROUPE                            */}
-      {/* ═══════════════════════════════════════════════════ */}
+      {/* MODALE D'IMAGE DU GROUPE */}
       {isImageModalOpen && hasValidBandImage && (
         <div
           className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-black/90 backdrop-blur-md !mt-0"
@@ -686,9 +655,7 @@ export default function BandDetailClient({
         </div>
       )}
 
-      {/* ═══════════════════════════════════════════════════ */}
       {/* MODALE D'ALBUM : POCHETTE / PAROLES + AUDIO / TRACKLIST */}
-      {/* ═══════════════════════════════════════════════════ */}
       {selectedAlbum && (
         <div
           className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-black/90 backdrop-blur-md !mt-0 overflow-y-auto"
@@ -711,9 +678,7 @@ export default function BandDetailClient({
               ✕
             </button>
 
-            {/* ═══════════════════════════════════════════════ */}
-            {/* PARTIE GAUCHE : POCHETTE OU PAROLES + AUDIO      */}
-            {/* ═══════════════════════════════════════════════ */}
+            {/* PARTIE GAUCHE : POCHETTE OU PAROLES + AUDIO */}
             <div className="w-full lg:w-1/2 p-4 sm:p-6 pt-12 sm:pt-14 flex flex-col justify-center bg-black/20 min-h-[400px]">
 
               {/* Bouton retour à la pochette */}
@@ -727,7 +692,7 @@ export default function BandDetailClient({
               )}
 
               {!selectedTrack ? (
-                // 📀 MODE POCHETTE
+                // MODE POCHETTE
                 selectedAlbum.image_url ? (
                   <Image
                     src={selectedAlbum.image_url}
@@ -742,32 +707,33 @@ export default function BandDetailClient({
                   <div className="flex items-center justify-center text-7xl text-metal-gray">💿</div>
                 )
               ) : (
-                // 🎤 MODE PAROLES + AUDIO
+                // MODE PAROLES + AUDIO
                 <div className="w-full h-full flex flex-col">
-                  <div className="mb-3 text-center">
-                    <p className="text-metal-fire font-semibold text-sm sm:text-base">
+                  <div className="mb-2 text-center">
+                    <p className="text-metal-fire font-semibold text-xs sm:text-sm">
                       🎵 {selectedTrack.title}
                     </p>
-                    <p className="text-gray-500 text-xs mt-1">
+                    <p className="text-gray-500 text-[10px] sm:text-xs mt-0.5">
                       {band.name} • {selectedAlbum.title}
                     </p>
                   </div>
 
                   {/* Paroles */}
                   {isLoadingLyrics ? (
-                    <div className="flex items-center justify-center flex-1 py-8">
+                    <div className="flex items-center justify-center flex-1 py-4">
                       <span className="animate-spin text-metal-fire mr-2">⏳</span>
-                      <span className="text-gray-400 text-sm">Chargement des paroles...</span>
+                      <span className="text-gray-400 text-xs">Chargement des paroles...</span>
                     </div>
                   ) : lyricsError ? (
-                    <div className="flex items-center justify-center flex-1 text-center py-8">
+                    <div className="flex items-center justify-center flex-1 text-center py-4">
                       <div>
-                        <p className="text-4xl mb-3">🎤</p>
-                        <p className="text-gray-500 text-sm italic">{lyricsError}</p>
+                        <p className="text-2xl mb-2">🎤</p>
+                        <p className="text-gray-500 text-xs italic">{lyricsError}</p>
                       </div>
                     </div>
                   ) : lyrics.length > 0 ? (
-                    <div className="flex-1 overflow-hidden min-h-[220px]">
+                    // ✅ CONTENEUR À HAUTEUR FIXE AVEC SCROLL
+                    <div className="flex-1 overflow-hidden min-h-[200px] max-h-[300px] lg:max-h-[400px]">
                       <SyncedLyricsViewer
                         lyrics={lyrics}
                         audioRef={audioRef}
@@ -775,25 +741,25 @@ export default function BandDetailClient({
                       />
                     </div>
                   ) : (
-                    <div className="flex items-center justify-center flex-1 py-8">
-                      <p className="text-gray-500 text-sm italic">Aucune parole disponible</p>
+                    <div className="flex items-center justify-center flex-1 py-4">
+                      <p className="text-gray-500 text-xs italic">Aucune parole disponible</p>
                     </div>
                   )}
 
-                  {/* 🆕 LECTEUR AUDIO (API PIPED) */}
-                  <div className="mt-4">
+                  {/* LECTEUR AUDIO (API PIPED) */}
+                  <div className="mt-2">
                     {isSearchingAudio ? (
-                      <div className="flex items-center justify-center py-3 text-xs text-gray-400">
+                      <div className="flex items-center justify-center py-2 text-xs text-gray-400">
                         <span className="animate-spin mr-2">⏳</span>
                         Recherche de l&apos;audio...
                       </div>
                     ) : audioUrl ? (
-                      <div className="p-3 bg-metal-gray/20 rounded-lg border border-metal-fire/30 space-y-2">
+                      <div className="p-2 bg-metal-gray/20 rounded-lg border border-metal-fire/30 space-y-1">
                         <audio
                           ref={audioRef}
                           src={audioUrl}
                           controls
-                          className="w-full h-10 rounded accent-metal-fire"
+                          className="w-full h-8 rounded accent-metal-fire"
                           onError={() => {
                             setAudioError('Erreur de lecture du flux audio');
                             setAudioUrl(null);
@@ -802,24 +768,24 @@ export default function BandDetailClient({
                           Votre navigateur ne supporte pas l&apos;élément audio.
                         </audio>
 
-                        <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] text-gray-500">
+                        <div className="flex flex-wrap items-center justify-center gap-1.5 text-[9px] text-gray-500">
                           {audioInfo?.quality && (
-                            <span className="px-2 py-0.5 bg-metal-gray/30 rounded border border-metal-gray/50">
+                            <span className="px-1.5 py-0.5 bg-metal-gray/30 rounded border border-metal-gray/50">
                               🎧 {audioInfo.quality}
                             </span>
                           )}
                           {audioInfo?.codec && (
-                            <span className="px-2 py-0.5 bg-metal-gray/30 rounded border border-metal-gray/50">
+                            <span className="px-1.5 py-0.5 bg-metal-gray/30 rounded border border-metal-gray/50">
                               🔊 {audioInfo.codec}
                             </span>
                           )}
-                          <span className="px-2 py-0.5 bg-red-900/20 rounded border border-red-500/30 text-red-400">
+                          <span className="px-1.5 py-0.5 bg-red-900/20 rounded border border-red-500/30 text-red-400">
                             ▶ Source : Piped (YouTube)
                           </span>
                         </div>
                       </div>
                     ) : audioError ? (
-                      <div className="p-3 bg-red-900/20 border border-red-500/40 rounded-lg text-red-200 text-xs flex items-start gap-2">
+                      <div className="p-2 bg-red-900/20 border border-red-500/40 rounded-lg text-red-200 text-xs flex items-start gap-2">
                         <span>⚠️</span>
                         <div className="flex-1">
                           <p>{audioError}</p>
@@ -832,7 +798,7 @@ export default function BandDetailClient({
                         </div>
                       </div>
                     ) : (
-                      <p className="text-center text-xs text-gray-500 italic">
+                      <p className="text-center text-[10px] text-gray-500 italic">
                         Extrait audio non disponible
                       </p>
                     )}
@@ -841,9 +807,7 @@ export default function BandDetailClient({
               )}
             </div>
 
-            {/* ═══════════════════════════════════════════════ */}
-            {/* PARTIE DROITE : INFORMATIONS + TRACKLIST        */}
-            {/* ═══════════════════════════════════════════════ */}
+            {/* PARTIE DROITE : INFORMATIONS + TRACKLIST */}
             <div
               className="w-full lg:w-1/2 flex flex-col border-t-2 lg:border-t-0 lg:border-l-2"
               style={{ borderColor: `${pillarMeta.color}60` }}
