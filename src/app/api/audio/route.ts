@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Ytdl } from '@distube/ytdl-core';
 
-// Initialisation de l'instance Ytdl (API v5.x)
 const yt = new Ytdl();
 
 export async function GET(req: NextRequest) {
@@ -18,20 +17,13 @@ export async function GET(req: NextRequest) {
     const cleanTrack = track.replace(/\s*\([^)]*\)/g, '').trim();
     const searchQuery = `${cleanArtist} - ${cleanTrack}`;
 
-    console.log(`[Audio API] 🔍 Début de la recherche pour : "${searchQuery}"`);
+    console.log(`[Audio API] 🔍 Recherche pour : "${searchQuery}"`);
 
-    // ÉTAPE 1 : Recherche
-    let searchResults;
-    try {
-      searchResults = await yt.search(searchQuery, { type: 'video' });
-    } catch (searchError: any) {
-      console.error('[Audio API] ❌ Échec de la recherche yt.search:', searchError.message);
-      throw new Error(`Échec de la recherche YouTube: ${searchError.message}`);
-    }
+    // 1. Recherche
+    const searchResults = await yt.search(searchQuery, { type: 'video' });
 
     if (!searchResults || searchResults.length === 0) {
-      console.warn(`[Audio API] ⚠️ Aucun résultat trouvé pour: "${searchQuery}"`);
-      return NextResponse.json({ error: 'Piste introuvable sur YouTube (0 résultat)' }, { status: 404 });
+      return NextResponse.json({ error: 'Piste introuvable sur YouTube' }, { status: 404 });
     }
 
     const video = searchResults[0] as any;
@@ -40,34 +32,85 @@ export async function GET(req: NextRequest) {
 
     console.log(`[Audio API] ✅ Vidéo trouvée: "${videoTitle}" (${videoId})`);
 
-    // ÉTAPE 2 : Récupération des infos et formats
-    let info;
+    let audioUrl: string | null = null;
+    let codec = 'unknown';
+    let quality = 'unknown';
+
+    // ──────────────────────────────────────────────────────
+    // MÉTHODE 1 : @distube/ytdl-core (avec headers réalistes)
+    // ──────────────────────────────────────────────────────
     try {
-      info = await yt.getInfo(`https://www.youtube.com/watch?v=${videoId}`);
-    } catch (infoError: any) {
-      console.error('[Audio API] ❌ Échec de yt.getInfo:', infoError.message);
-      throw new Error(`Échec de l'extraction des infos YouTube: ${infoError.message}`);
+      console.log(`[Audio API] 🎵 Tentative d'extraction via ytdl-core...`);
+      
+      const info = await yt.getInfo(`https://www.youtube.com/watch?v=${videoId}`, {
+        requestOptions: {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'Accept-Language': 'fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7',
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
+          }
+        }
+      });
+
+      const audioFormats = info.formats.filter((f: any) => f.hasAudio && !f.hasVideo);
+      
+      if (audioFormats.length > 0) {
+        audioFormats.sort((a: any, b: any) => (b.audioBitrate || 0) - (a.audioBitrate || 0));
+        const bestFormat = audioFormats[0];
+        audioUrl = bestFormat.url;
+        codec = bestFormat.mimeType?.split(';')[0] || 'unknown';
+        quality = `${bestFormat.audioBitrate || 'unknown'}bps`;
+        console.log(`[Audio API] ✅ Succès via ytdl-core !`);
+      }
+    } catch (ytdlError: any) {
+      console.warn(`[Audio API] ⚠️ ytdl-core a échoué (${ytdlError.message}). Activation du fallback...`);
     }
 
-    const audioFormats = info.formats.filter((f: any) => f.hasAudio && !f.hasVideo);
-
-    if (audioFormats.length === 0) {
-      console.error(`[Audio API] ❌ Aucun format audio pur trouvé pour ${videoId}`);
-      return NextResponse.json({ error: 'Aucun format audio disponible pour cette vidéo' }, { status: 500 });
+    // ──────────────────────────────────────────────────────
+    // MÉTHODE 2 : Fallback sur Piped API (si ytdl-core échoue)
+    // ──────────────────────────────────────────────────────
+    if (!audioUrl) {
+      console.log(`[Audio API] 🔄 Fallback : Récupération via Piped API...`);
+      try {
+        const pipedRes = await fetch(`https://pipedapi.kavin.rocks/streams/${videoId}`, {
+          headers: { 'User-Agent': 'Mozilla/5.0' }
+        });
+        
+        if (pipedRes.ok) {
+          const pipedData = await pipedRes.json();
+          // Chercher le meilleur flux audio (opus ou m4a)
+          const audioStream = pipedData.audioStreams?.find((s: any) => 
+            s.codec === 'opus' || s.codec === 'm4a' || s.codec === 'webm'
+          );
+          
+          if (audioStream && audioStream.url) {
+            audioUrl = audioStream.url;
+            codec = audioStream.codec || 'unknown';
+            quality = audioStream.quality || 'unknown';
+            console.log(`[Audio API] ✅ Succès via le fallback Piped !`);
+          }
+        }
+      } catch (pipedError) {
+        console.error('[Audio API] ❌ Le fallback Piped a également échoué:', pipedError);
+      }
     }
 
-    audioFormats.sort((a: any, b: any) => (b.audioBitrate || 0) - (a.audioBitrate || 0));
-    const bestFormat = audioFormats[0];
-
-    console.log(`[Audio API] 🎵 URL audio générée avec succès (Codec: ${bestFormat.mimeType})`);
+    // ──────────────────────────────────────────────────────
+    // RÉPONSE FINALE
+    // ──────────────────────────────────────────────────────
+    if (!audioUrl) {
+      return NextResponse.json({ 
+        error: 'Impossible d\'extraire l\'audio (YouTube bloque les requêtes serverless)' 
+      }, { status: 500 });
+    }
 
     return NextResponse.json({
       success: true,
-      audioUrl: bestFormat.url,
+      audioUrl,
       title: videoTitle,
       videoId,
-      quality: `${bestFormat.audioBitrate || 'unknown'}bps`,
-      codec: bestFormat.mimeType?.split(';')[0] || 'unknown',
+      quality,
+      codec,
     }, {
       headers: {
         'Cache-Control': 'public, s-maxage=21600, stale-while-revalidate=43200',
@@ -75,15 +118,10 @@ export async function GET(req: NextRequest) {
     });
 
   } catch (error: any) {
-    // 🚨 TEMPORAIRE : On affiche le message d'erreur réel pour le débogage
-    console.error('[Audio API] ❌ Erreur critique globale:', {
-      message: error.message,
-      stack: error.stack
-    });
-
+    console.error('[Audio API] ❌ Erreur critique globale:', error.message);
     return NextResponse.json({ 
       error: 'Erreur interne du serveur',
-      details: error.message || String(error) // <-- C'est ceci qui va nous dire ce qui ne va pas
+      details: process.env.NODE_ENV === 'development' ? error.message : undefined
     }, { status: 500 });
-  }
+    }
 }
