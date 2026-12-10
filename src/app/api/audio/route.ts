@@ -14,45 +14,52 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    // Nettoyage des titres pour éviter les caractères parasites
     const cleanArtist = artist.replace(/\s*\([^)]*\)/g, '').trim();
     const cleanTrack = track.replace(/\s*\([^)]*\)/g, '').trim();
-    
-    // Requête de recherche optimisée pour YouTube
     const searchQuery = `${cleanArtist} - ${cleanTrack}`;
-    console.log(`[Audio API] 🔍 Recherche native YouTube pour : "${searchQuery}"`);
 
-    // 1. Utiliser la recherche native de @distube/ytdl-core
-    const searchResults = await yt.search(searchQuery, { type: 'video' });
+    console.log(`[Audio API] 🔍 Début de la recherche pour : "${searchQuery}"`);
+
+    // ÉTAPE 1 : Recherche
+    let searchResults;
+    try {
+      searchResults = await yt.search(searchQuery, { type: 'video' });
+    } catch (searchError: any) {
+      console.error('[Audio API] ❌ Échec de la recherche yt.search:', searchError.message);
+      throw new Error(`Échec de la recherche YouTube: ${searchError.message}`);
+    }
 
     if (!searchResults || searchResults.length === 0) {
       console.warn(`[Audio API] ⚠️ Aucun résultat trouvé pour: "${searchQuery}"`);
-      return NextResponse.json({ error: 'Piste introuvable sur YouTube' }, { status: 404 });
+      return NextResponse.json({ error: 'Piste introuvable sur YouTube (0 résultat)' }, { status: 404 });
     }
 
-    // 🆕 CORRECTION : Cast en 'any' pour éviter les erreurs de typage strictes de la librairie
-    // (Le titre peut être une string ou un objet { text: '...' } selon la version/réponse)
     const video = searchResults[0] as any;
     const videoId = video.id;
-    
-    // Gestion robuste et simple du titre
     const videoTitle = video.title?.text || video.title || 'Unknown Title';
 
     console.log(`[Audio API] ✅ Vidéo trouvée: "${videoTitle}" (${videoId})`);
 
-    // 2. Récupérer les informations de streaming (inclut le déchiffrement automatique)
-    const info = await yt.getInfo(`https://www.youtube.com/watch?v=${videoId}`);
+    // ÉTAPE 2 : Récupération des infos et formats
+    let info;
+    try {
+      info = await yt.getInfo(`https://www.youtube.com/watch?v=${videoId}`);
+    } catch (infoError: any) {
+      console.error('[Audio API] ❌ Échec de yt.getInfo:', infoError.message);
+      throw new Error(`Échec de l'extraction des infos YouTube: ${infoError.message}`);
+    }
 
-    // 3. Filtrer pour ne garder que les formats AUDIO purs (pas de vidéo pour économiser la bande passante)
     const audioFormats = info.formats.filter((f: any) => f.hasAudio && !f.hasVideo);
 
     if (audioFormats.length === 0) {
+      console.error(`[Audio API] ❌ Aucun format audio pur trouvé pour ${videoId}`);
       return NextResponse.json({ error: 'Aucun format audio disponible pour cette vidéo' }, { status: 500 });
     }
 
-    // 4. Trier par qualité (bitrate) et prendre le meilleur
     audioFormats.sort((a: any, b: any) => (b.audioBitrate || 0) - (a.audioBitrate || 0));
     const bestFormat = audioFormats[0];
+
+    console.log(`[Audio API] 🎵 URL audio générée avec succès (Codec: ${bestFormat.mimeType})`);
 
     return NextResponse.json({
       success: true,
@@ -67,11 +74,16 @@ export async function GET(req: NextRequest) {
       },
     });
 
-  } catch (error) {
-    console.error('[Audio API] ❌ Erreur critique:', error);
+  } catch (error: any) {
+    // 🚨 TEMPORAIRE : On affiche le message d'erreur réel pour le débogage
+    console.error('[Audio API] ❌ Erreur critique globale:', {
+      message: error.message,
+      stack: error.stack
+    });
+
     return NextResponse.json({ 
       error: 'Erreur interne du serveur',
-      details: process.env.NODE_ENV === 'development' ? String(error) : undefined
+      details: error.message || String(error) // <-- C'est ceci qui va nous dire ce qui ne va pas
     }, { status: 500 });
   }
 }
