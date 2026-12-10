@@ -11,49 +11,87 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    // 🧹 NETTOYAGE DES TITRES : Supprime tout ce qui est entre parenthèses et les espaces superflus
-    // Ex: "Highway To Hell (Germany)" devient "Highway To Hell"
-    // Ex: "Riff Raff (Glasgow)" devient "Riff Raff"
+    // ✅ SPÉCIFICATION 1 : Nettoyage actif des titres
+    // Supprime les mentions entre parenthèses (ex: "Highway To Hell (Germany)" → "Highway To Hell")
     const cleanArtist = artist.replace(/\s*\([^)]*\)/g, '').trim();
     const cleanTrack = track.replace(/\s*\([^)]*\)/g, '').trim();
-    
     const searchQuery = `${cleanArtist} - ${cleanTrack}`;
 
-    // Initialisation d'InnerTube (youtubei.js)
+    // ✅ SPÉCIFICATION 5 : Logs de débogage - Requête exacte envoyée
+    console.log(`[Audio API] 🔍 Recherche pour : "${searchQuery}"`);
+
+    // ✅ SPÉCIFICATION 2 : Compatibilité avec youtubei.js v18.3.0
+    // Initialisation d'InnerTube avec generate_session_locally pour éviter les bugs de parsing
+    // liés aux étagères de billets (TicketShelf / MenuCustomIconItem)
     const yt = await Innertube.create({
       retrieve_player: true,
+      generate_session_locally: true
     });
 
     // Recherche de la vidéo
     const search = await yt.search(searchQuery, { type: 'video' });
 
     if (!search.results || search.results.length === 0) {
+      console.warn(`[Audio API] ⚠️ Aucun résultat trouvé pour: "${searchQuery}"`);
       return NextResponse.json({ error: 'Piste introuvable sur YouTube' }, { status: 404 });
     }
 
     const video = search.results[0] as any;
     const videoId = video.id;
+    const videoTitle = video.title?.text || video.title || 'Unknown Title';
 
-    // Récupération des infos de la vidéo (les warnings de parsing comme MenuCustomIconItem sont gérés en interne par la librairie)
-    const info = await yt.getInfo(videoId);
+    // ✅ SPÉCIFICATION 5 : Logs de débogage - ID et titre de la vidéo trouvée
+    console.log(`[Audio API] ✅ Vidéo trouvée: "${videoTitle}" (${videoId})`);
 
-    // Filtrer pour ne garder que les formats AUDIO purs (pas de vidéo)
+    // ✅ SPÉCIFICATION 3 : Gestion des warnings
+    // On isole l'appel à yt.getInfo() dans un try/catch pour éviter que les warnings
+    // de parsing internes à youtubei.js (comme MenuCustomIconItem) ne fassent planter la requête.
+    let info;
+    try {
+      info = await yt.getInfo(videoId);
+    } catch (parseError: any) {
+      console.warn(`[Audio API] ⚠️ Warning de parsing youtubei.js pour ${videoId}:`, parseError.message);
+      return NextResponse.json({ 
+        error: 'Erreur de parsing YouTube (mise à jour de l\'API en cours). Veuillez réessayer plus tard.',
+        details: process.env.NODE_ENV === 'development' ? parseError.message : undefined
+      }, { status: 500 });
+    }
+
+    // ✅ SPÉCIFICATION 6 : Fonctionnalités intactes - Filtrage audio
+    // On filtre pour ne garder que les formats AUDIO purs (pas de vidéo pour économiser la bande passante)
     const audioFormats = info.streaming_data?.adaptive_formats?.filter(
       (f: any) => f.has_audio && !f.has_video
     ) || [];
 
     if (audioFormats.length === 0) {
+      console.warn(`[Audio API] ⚠️ Aucun format audio pur trouvé pour ${videoId}`);
       return NextResponse.json({ error: 'Aucun format audio disponible pour cette vidéo' }, { status: 500 });
     }
 
-    // Trier par qualité (bitrate) et prendre le meilleur
+    // ✅ SPÉCIFICATION 6 : Fonctionnalités intactes - Tri par bitrate (meilleure qualité)
     audioFormats.sort((a: any, b: any) => (b.audio_bitrate || 0) - (a.audio_bitrate || 0));
+
+    // ✅ SPÉCIFICATION 4 : Typage sécurisé avec cast 'as any'
+    // Cela évite les erreurs TypeScript sur les propriétés audio_bitrate et mime_type
     const bestFormat = audioFormats[0] as any;
+
+    // Déchiffrement de l'URL si nécessaire (InnerTube gère cela nativement)
+    let audioUrl = bestFormat.url;
+    if (bestFormat.decipher && typeof bestFormat.decipher === 'function') {
+      try {
+        audioUrl = bestFormat.decipher(yt.session.player);
+      } catch (decipherError) {
+        console.warn('[Audio API] ⚠️ Échec du déchiffrement, utilisation de l\'URL brute');
+      }
+    }
+
+    // ✅ SPÉCIFICATION 5 : Logs de débogage - Codec et confirmation de génération
+    console.log(`[Audio API] 🎵 URL audio générée avec succès (Codec: ${bestFormat.mime_type || 'unknown'})`);
 
     return NextResponse.json({
       success: true,
-      audioUrl: bestFormat.url,
-      title: video.title || searchQuery,
+      audioUrl,
+      title: videoTitle,
       videoId,
       quality: `${bestFormat.audio_bitrate || 'unknown'}bps`,
       codec: bestFormat.mime_type?.split(';')[0] || 'unknown',
@@ -64,7 +102,13 @@ export async function GET(req: NextRequest) {
     });
 
   } catch (error: any) {
-    console.error('[Audio API] ❌ Erreur critique:', error);
+    // ✅ SPÉCIFICATION 5 : Logs de débogage - Message d'erreur exact en cas d'échec
+    console.error('==================================================');
+    console.error('[Audio API] ❌ ERREUR CRITIQUE:');
+    console.error('Message:', error.message);
+    console.error('Stack:', error.stack);
+    console.error('==================================================');
+
     return NextResponse.json({ 
       error: 'Erreur interne du serveur',
       details: process.env.NODE_ENV === 'development' ? error.message : undefined
