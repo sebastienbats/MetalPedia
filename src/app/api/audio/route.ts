@@ -51,7 +51,7 @@ export async function GET(req: NextRequest) {
     }
 
     // 5. Trier par qualité (bitrate) et prendre le meilleur
-    audioFormats.sort((a: any, b: any) => (b.audio_bitrate || 0) - (a.audio_bitrate || 0));
+    audioFormats.sort((a: any, b: any) => (b.audioBitrate || 0) - (a.audioBitrate || 0));
     const bestFormat = audioFormats[0];
 
     // InnerTube fournit l'URL déjà déchiffrée ou avec la méthode pour le faire
@@ -65,8 +65,9 @@ export async function GET(req: NextRequest) {
       audioUrl,
       title: videoTitle,
       videoId,
-      quality: `${bestFormat.audio_bitrate || 'unknown'}bps`,
-      codec: bestFormat.mime_type?.split(';')[0] || 'unknown',
+      // ✅ CORRECTION : Utilisation du camelCase (audioBitrate, mimeType) requis par youtubei.js
+      quality: `${bestFormat.audioBitrate || 'unknown'}bps`,
+      codec: bestFormat.mimeType?.split(';')[0] || 'unknown',
     }, {
       headers: {
         'Cache-Control': 'public, s-maxage=21600, stale-while-revalidate=43200',
