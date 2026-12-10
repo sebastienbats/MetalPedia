@@ -40,45 +40,45 @@ export async function GET(req: NextRequest) {
     // 3. Récupération des infos de streaming
     const info = await yt.getInfo(videoId);
 
-    // 4. 🆕 FILTRAGE ROBUSTE avec les VRAIS noms snake_case de youtubei.js
+    // 4. 🆕 FILTRAGE ROBUSTE
     const adaptiveFormats = info.streaming_data?.adaptive_formats || [];
     const combinedFormats = info.streaming_data?.formats || [];
     const allFormats = [...adaptiveFormats, ...combinedFormats];
 
-    // Log de diagnostic (à retirer une fois que ça marche)
-    console.log(`[Audio API] 📊 ${allFormats.length} formats trouvés`);
+    // Log de diagnostic pour voir ce que youtubei.js renvoie vraiment
     if (allFormats.length > 0) {
-      console.log(`[Audio API] 📊 Exemple:`, {
+      console.log(`[Audio API] 📊 Total formats: ${allFormats.length}`);
+      console.log(`[Audio API] 📊 Exemple de format:`, JSON.stringify({
+        itag: allFormats[0].itag,
         mime_type: allFormats[0].mime_type,
         has_audio: allFormats[0].has_audio,
         has_video: allFormats[0].has_video,
-      });
+      }));
     }
 
-    // ✅ FILTRE CORRECT : utiliser mime_type et has_audio/has_video (snake_case)
+    // ✅ FILTRE ROBUSTE : un format est audio pur s'il a has_audio === true et has_video !== true
+    // (On utilise !== true au lieu de === false car parfois has_video est undefined)
     const audioFormats = allFormats.filter((f: any) => {
-      const isAudio = f.mime_type?.toLowerCase().includes('audio') || f.has_audio === true;
-      const isNotVideo = f.has_video === false || !f.mime_type?.toLowerCase().includes('video');
-      return isAudio && isNotVideo;
+      return f.has_audio === true && f.has_video !== true;
     });
 
     if (audioFormats.length === 0) {
-      console.error(`[Audio API] ❌ Aucun format audio pur trouvé pour ${videoId}`);
-      return NextResponse.json({ error: 'Aucun format audio disponible' }, { status: 500 });
+      console.error(`[Audio API] ❌ Aucun format audio pur trouvé pour ${videoId}. Formats disponibles:`, allFormats.map((f: any) => f.mime_type));
+      return NextResponse.json({ error: 'Aucun format audio disponible pour cette vidéo' }, { status: 500 });
     }
 
-    // 5. Trier par qualité (bitrate) - snake_case
+    // 5. Trier par qualité (bitrate)
     audioFormats.sort((a: any, b: any) => {
-      const bitrateA = a.audio_bitrate || 0;
-      const bitrateB = b.audio_bitrate || 0;
+      const bitrateA = a.audio_bitrate || a.bitrate || 0;
+      const bitrateB = b.audio_bitrate || b.bitrate || 0;
       return bitrateB - bitrateA;
     });
     
     const bestFormat = audioFormats[0] as any;
 
     // 6. Déchiffrement de l'URL
-    let audioUrl = bestFormat.url;
-    if (bestFormat.decipher) {
+    let audioUrl = bestFormat.url || bestFormat.signatureCipher;
+    if (bestFormat.decipher && typeof bestFormat.decipher === 'function') {
       try {
         audioUrl = bestFormat.decipher(yt.session.player);
       } catch (decipherError) {
@@ -93,8 +93,7 @@ export async function GET(req: NextRequest) {
       audioUrl,
       title: videoTitle,
       videoId,
-      // ✅ snake_case pour la qualité et le codec
-      quality: `${bestFormat.audio_bitrate || 'unknown'}bps`,
+      quality: `${bestFormat.audio_bitrate || bestFormat.bitrate || 'unknown'}bps`,
       codec: bestFormat.mime_type?.split(';')[0] || 'unknown',
     }, {
       headers: {
