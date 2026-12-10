@@ -11,18 +11,18 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    // Initialisation d'InnerTube avec generate_session_locally pour éviter les bugs de parsing
+    const cleanArtist = artist.replace(/\s*\([^)]*\)/g, '').trim();
+    const cleanTrack = track.replace(/\s*\([^)]*\)/g, '').trim();
+    const searchQuery = `${cleanArtist} - ${cleanTrack}`;
+
     const yt = await Innertube.create({
       retrieve_player: true,
-      generate_session_locally: true
     });
-
-    const searchQuery = `${artist} - ${track}`;
 
     const search = await yt.search(searchQuery, { type: 'video' });
 
     if (!search.results || search.results.length === 0) {
-      return NextResponse.json({ error: 'Piste introuvable on YouTube' }, { status: 404 });
+      return NextResponse.json({ error: 'Piste introuvable sur YouTube' }, { status: 404 });
     }
 
     const video = search.results[0] as any;
@@ -31,7 +31,6 @@ export async function GET(req: NextRequest) {
 
     const info = await yt.getInfo(videoId);
 
-    // Filtrer pour ne garder que les formats AUDIO purs
     const audioFormats = info.streaming_data?.adaptive_formats?.filter(
       (f: any) => f.has_audio && !f.has_video
     ) || [];
@@ -40,22 +39,17 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Aucun format audio disponible pour cette vidéo' }, { status: 500 });
     }
 
-    // Trier par qualité (bitrate) et prendre le meilleur
-    audioFormats.sort((a: any, b: any) => (b.audio_bitrate || 0) - (a.audio_bitrate || 0));
-    const bestFormat = audioFormats[0];
-
-    const audioUrl = bestFormat.url;
-
-    console.log(`[Audio API] 🎵 URL audio générée avec succès (Codec: ${bestFormat.mime_type || 'unknown'})`);
+    audioFormats.sort((a: any, b: any) => (b.audio_bitrate || b.bitrate || 0) - (a.audio_bitrate || a.bitrate || 0));
+    const bestFormat = audioFormats[0] as any;
 
     return NextResponse.json({
       success: true,
-      audioUrl,
+      audioUrl: bestFormat.url,
       title: videoTitle,
       videoId,
-      // ✅ Utilisation exclusive de snake_case pour correspondre aux types de youtubei.js
-      quality: `${bestFormat.audio_bitrate || 'unknown'}bps`,
-      codec: bestFormat.mime_type?.split(';')[0] || 'unknown',
+      // ✅ Cast en 'any' pour contourner les limitations strictes des types Format de youtubei.js
+      quality: `${bestFormat.audio_bitrate || bestFormat.bitrate || 'unknown'}bps`,
+      codec: bestFormat.mime_type?.split(';')[0] || bestFormat.mimeType?.split(';')[0] || 'unknown',
     }, {
       headers: {
         'Cache-Control': 'public, s-maxage=21600, stale-while-revalidate=43200',
