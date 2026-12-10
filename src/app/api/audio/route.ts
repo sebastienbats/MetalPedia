@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { Ytdl } from '@distube/ytdl-core';
-
-const yt = new Ytdl();
+import { Innertube } from 'youtubei.js';
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -13,88 +11,53 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    // Nettoyage des titres pour une recherche optimale
     const cleanArtist = artist.replace(/\s*\([^)]*\)/g, '').trim();
     const cleanTrack = track.replace(/\s*\([^)]*\)/g, '').trim();
     const searchQuery = `${cleanArtist} - ${cleanTrack}`;
 
     console.log(`[Audio API] 🔍 Recherche pour : "${searchQuery}"`);
 
-    // 1. Recherche
+    // 1. Initialisation d'InnerTube (gère nativement le déchiffrement et contourne les blocages Vercel)
+    const yt = await Innertube.create({ 
+      lang: 'fr',
+      retrieve_player: true 
+    });
+
+    // 2. Recherche de la vidéo
     const searchResults = await yt.search(searchQuery, { type: 'video' });
 
-    if (!searchResults || searchResults.length === 0) {
+    if (!searchResults || searchResults.results.length === 0) {
+      console.warn(`[Audio API] ⚠️ Aucun résultat pour: "${searchQuery}"`);
       return NextResponse.json({ error: 'Piste introuvable sur YouTube' }, { status: 404 });
     }
 
-    const video = searchResults[0] as any;
+    const video = searchResults.results[0] as any;
     const videoId = video.id;
     const videoTitle = video.title?.text || video.title || 'Unknown Title';
 
     console.log(`[Audio API] ✅ Vidéo trouvée: "${videoTitle}" (${videoId})`);
 
-    let audioUrl: string | null = null;
-    let codec = 'unknown';
-    let quality = 'unknown';
+    // 3. Récupération des infos de streaming (InnerTube gère le déchiffrement automatiquement)
+    const info = await yt.getInfo(videoId);
 
-    // ──────────────────────────────────────────────────────
-    // MÉTHODE 1 : @distube/ytdl-core
-    // ──────────────────────────────────────────────────────
-    try {
-      console.log(`[Audio API] 🎵 Tentative d'extraction via ytdl-core...`);
-      
-      const info = await yt.getInfo(`https://www.youtube.com/watch?v=${videoId}`);
+    // 4. Filtrer pour ne garder que les formats AUDIO purs (pas de vidéo pour économiser la bande passante)
+    const audioFormats = info.streaming_data?.adaptive_formats?.filter(
+      (f: any) => f.has_audio && !f.has_video
+    ) || [];
 
-      const audioFormats = info.formats.filter((f: any) => f.hasAudio && !f.hasVideo);
-      
-      if (audioFormats.length > 0) {
-        audioFormats.sort((a: any, b: any) => (b.audioBitrate || 0) - (a.audioBitrate || 0));
-        const bestFormat = audioFormats[0];
-        
-        // ✅ CORRECTION : Utilisation de ?? pour convertir undefined en null et satisfaire TypeScript
-        audioUrl = bestFormat.url ?? null;
-        codec = bestFormat.mimeType?.split(';')[0] || 'unknown';
-        quality = `${bestFormat.audioBitrate || 'unknown'}bps`;
-        console.log(`[Audio API] ✅ Succès via ytdl-core !`);
-      }
-    } catch (ytdlError: any) {
-      console.warn(`[Audio API] ⚠️ ytdl-core a échoué (${ytdlError.message}). Activation du fallback...`);
+    if (audioFormats.length === 0) {
+      return NextResponse.json({ error: 'Aucun format audio disponible' }, { status: 500 });
     }
 
-    // ──────────────────────────────────────────────────────
-    // MÉTHODE 2 : Fallback sur Piped API (si ytdl-core échoue)
-    // ──────────────────────────────────────────────────────
-    if (!audioUrl) {
-      console.log(`[Audio API] 🔄 Fallback : Récupération via Piped API...`);
-      try {
-        const pipedRes = await fetch(`https://pipedapi.kavin.rocks/streams/${videoId}`, {
-          headers: { 'User-Agent': 'Mozilla/5.0' }
-        });
-        
-        if (pipedRes.ok) {
-          const pipedData = await pipedRes.json();
-          const audioStream = pipedData.audioStreams?.find((s: any) => 
-            s.codec === 'opus' || s.codec === 'm4a' || s.codec === 'webm'
-          );
-          
-          if (audioStream && audioStream.url) {
-            audioUrl = audioStream.url;
-            codec = audioStream.codec || 'unknown';
-            quality = audioStream.quality || 'unknown';
-            console.log(`[Audio API] ✅ Succès via le fallback Piped !`);
-          }
-        }
-      } catch (pipedError) {
-        console.error('[Audio API] ❌ Le fallback Piped a également échoué:', pipedError);
-      }
-    }
+    // 5. Trier par qualité (bitrate) et prendre le meilleur
+    audioFormats.sort((a: any, b: any) => (b.audio_bitrate || 0) - (a.audio_bitrate || 0));
+    const bestFormat = audioFormats[0];
 
-    // ──────────────────────────────────────────────────────
-    // RÉPONSE FINALE
-    // ──────────────────────────────────────────────────────
-    if (!audioUrl) {
-      return NextResponse.json({ 
-        error: 'Impossible d\'extraire l\'audio (YouTube bloque les requêtes serverless)' 
-      }, { status: 500 });
+    // InnerTube fournit l'URL déjà déchiffrée ou avec la méthode pour le faire
+    let audioUrl = bestFormat.url;
+    if (bestFormat.decipher) {
+      audioUrl = bestFormat.decipher(yt.session.player);
     }
 
     return NextResponse.json({
@@ -102,8 +65,8 @@ export async function GET(req: NextRequest) {
       audioUrl,
       title: videoTitle,
       videoId,
-      quality,
-      codec,
+      quality: `${bestFormat.audio_bitrate || 'unknown'}bps`,
+      codec: bestFormat.mime_type?.split(';')[0] || 'unknown',
     }, {
       headers: {
         'Cache-Control': 'public, s-maxage=21600, stale-while-revalidate=43200',
@@ -111,7 +74,7 @@ export async function GET(req: NextRequest) {
     });
 
   } catch (error: any) {
-    console.error('[Audio API] ❌ Erreur critique globale:', error.message);
+    console.error('[Audio API] ❌ Erreur critique:', error.message);
     return NextResponse.json({ 
       error: 'Erreur interne du serveur',
       details: process.env.NODE_ENV === 'development' ? error.message : undefined
