@@ -42,7 +42,6 @@ export async function GET(req: NextRequest) {
     try {
       console.log(`[Audio API] 🎵 Tentative d'extraction via ytdl-core...`);
       
-      // ✅ CORRECTION : Suppression de requestOptions (géré nativement par la v5)
       const info = await yt.getInfo(`https://www.youtube.com/watch?v=${videoId}`);
 
       const audioFormats = info.formats.filter((f: any) => f.hasAudio && !f.hasVideo);
@@ -50,7 +49,9 @@ export async function GET(req: NextRequest) {
       if (audioFormats.length > 0) {
         audioFormats.sort((a: any, b: any) => (b.audioBitrate || 0) - (a.audioBitrate || 0));
         const bestFormat = audioFormats[0];
-        audioUrl = bestFormat.url;
+        
+        // ✅ CORRECTION : Utilisation de ?? pour convertir undefined en null et satisfaire TypeScript
+        audioUrl = bestFormat.url ?? null;
         codec = bestFormat.mimeType?.split(';')[0] || 'unknown';
         quality = `${bestFormat.audioBitrate || 'unknown'}bps`;
         console.log(`[Audio API] ✅ Succès via ytdl-core !`);
