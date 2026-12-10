@@ -42,6 +42,7 @@ export async function GET(req: NextRequest) {
     const info = await yt.getInfo(videoId);
 
     // 4. Filtrer pour ne garder que les formats AUDIO purs (pas de vidéo pour économiser la bande passante)
+    // Note: youtubei.js utilise snake_case (has_audio, has_video)
     const audioFormats = info.streaming_data?.adaptive_formats?.filter(
       (f: any) => f.has_audio && !f.has_video
     ) || [];
@@ -51,7 +52,7 @@ export async function GET(req: NextRequest) {
     }
 
     // 5. Trier par qualité (bitrate) et prendre le meilleur
-    audioFormats.sort((a: any, b: any) => (b.audioBitrate || 0) - (a.audioBitrate || 0));
+    audioFormats.sort((a: any, b: any) => (b.audio_bitrate || 0) - (a.audio_bitrate || 0));
     const bestFormat = audioFormats[0];
 
     // InnerTube fournit l'URL déjà déchiffrée ou avec la méthode pour le faire
@@ -65,9 +66,9 @@ export async function GET(req: NextRequest) {
       audioUrl,
       title: videoTitle,
       videoId,
-      // ✅ CORRECTION : Utilisation du camelCase (audioBitrate, mimeType) requis par youtubei.js
-      quality: `${bestFormat.audioBitrate || 'unknown'}bps`,
-      codec: bestFormat.mimeType?.split(';')[0] || 'unknown',
+      // ✅ CORRECTION : Utilisation du snake_case (audio_bitrate, mime_type) conforme aux types de youtubei.js
+      quality: `${bestFormat.audio_bitrate || 'unknown'}bps`,
+      codec: bestFormat.mime_type?.split(';')[0] || 'unknown',
     }, {
       headers: {
         'Cache-Control': 'public, s-maxage=21600, stale-while-revalidate=43200',
