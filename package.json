@@ -75,7 +75,7 @@
     "react-i18next": "^14.0.1",
     "recharts": "^2.10.3",
     "vis-timeline": "^7.7.3",
-    "youtubei.js": "^11.0.1",
+    "youtubei.js": "^18.3.0",
     "zustand": "^4.4.7"
   },
   "devDependencies": {
