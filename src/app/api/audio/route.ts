@@ -11,90 +11,68 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const cleanArtist = artist.replace(/\s*\([^)]*\)/g, '').trim();
-    const cleanTrack = track.replace(/\s*\([^)]*\)/g, '').trim();
-    const searchQuery = `${cleanArtist} - ${cleanTrack}`;
-
-    console.log(`[Audio API] 🔍 Recherche pour : "${searchQuery}"`);
-
-    // 1. Initialisation d'InnerTube
-    const yt = await Innertube.create({ 
-      lang: 'fr',
-      retrieve_player: true 
+    // 🛡️ CONTRE-MESURE : generate_session_locally: true empêche YouTube d'envoyer 
+    // l'UI spécifique au compte (comme les étagères de billets "TicketShelf" / "MenuCustomIconItem"),
+    // ce qui contourne le bug de parsing de youtubei.js et garde les logs propres.
+    const yt = await Innertube.create({
+      generate_session_locally: true,
+      retrieve_player: true,
     });
 
-    // 2. Recherche de la vidéo
-    const searchResults = await yt.search(searchQuery, { type: 'video' });
+    const searchQuery = `${artist} - ${track}`;
+    console.log(`[Audio API] 🔍 Recherche pour : "${searchQuery}"`);
 
-    if (!searchResults || searchResults.results.length === 0) {
-      console.warn(`[Audio API] ⚠️ Aucun résultat pour: "${searchQuery}"`);
+    const search = await yt.search(searchQuery, { type: 'video' });
+
+    if (!search.results || search.results.length === 0) {
       return NextResponse.json({ error: 'Piste introuvable sur YouTube' }, { status: 404 });
     }
 
-    const video = searchResults.results[0] as any;
+    const video = search.results[0] as any;
     const videoId = video.id;
     const videoTitle = video.title?.text || video.title || 'Unknown Title';
 
     console.log(`[Audio API] ✅ Vidéo trouvée: "${videoTitle}" (${videoId})`);
 
-    // 3. Récupération des infos de streaming
+    // Récupération des infos de streaming
     const info = await yt.getInfo(videoId);
 
-    // 4. 🆕 FILTRAGE ROBUSTE
+    // 🛡️ EXTRACTION ROBUSTE : On vérifie à la fois 'formats' et 'adaptive_formats',
+    // et on normalise le nom de la propriété (mimeType ou mime_type) pour être compatible 
+    // avec toutes les versions de youtubei.js.
+    const formats = info.streaming_data?.formats || [];
     const adaptiveFormats = info.streaming_data?.adaptive_formats || [];
-    const combinedFormats = info.streaming_data?.formats || [];
-    const allFormats = [...adaptiveFormats, ...combinedFormats];
+    const allFormats = [...formats, ...adaptiveFormats];
 
-    // Log de diagnostic pour voir ce que youtubei.js renvoie vraiment
-    if (allFormats.length > 0) {
-      console.log(`[Audio API] 📊 Total formats: ${allFormats.length}`);
-      console.log(`[Audio API] 📊 Exemple de format:`, JSON.stringify({
-        itag: allFormats[0].itag,
-        mime_type: allFormats[0].mime_type,
-        has_audio: allFormats[0].has_audio,
-        has_video: allFormats[0].has_video,
-      }));
-    }
-
-    // ✅ FILTRE ROBUSTE : un format est audio pur s'il a has_audio === true et has_video !== true
-    // (On utilise !== true au lieu de === false car parfois has_video est undefined)
     const audioFormats = allFormats.filter((f: any) => {
-      return f.has_audio === true && f.has_video !== true;
+      const mimeType = (f.mimeType || f.mime_type || '').toLowerCase();
+      return mimeType.includes('audio') && !mimeType.includes('video');
     });
 
     if (audioFormats.length === 0) {
-      console.error(`[Audio API] ❌ Aucun format audio pur trouvé pour ${videoId}. Formats disponibles:`, allFormats.map((f: any) => f.mime_type));
-      return NextResponse.json({ error: 'Aucun format audio disponible pour cette vidéo' }, { status: 500 });
+      console.warn(`[Audio API] ⚠️ Aucun format audio pur trouvé pour ${videoId}`);
+      return NextResponse.json({ error: 'Format audio non disponible pour cette vidéo' }, { status: 404 });
     }
 
-    // 5. Trier par qualité (bitrate)
+    // Trier par qualité (bitrate) et prendre le meilleur
     audioFormats.sort((a: any, b: any) => {
-      const bitrateA = a.audio_bitrate || a.bitrate || 0;
-      const bitrateB = b.audio_bitrate || b.bitrate || 0;
+      const bitrateA = a.audioBitrate || a.audio_bitrate || 0;
+      const bitrateB = b.audioBitrate || b.audio_bitrate || 0;
       return bitrateB - bitrateA;
     });
-    
-    const bestFormat = audioFormats[0] as any;
 
-    // 6. Déchiffrement de l'URL
-    let audioUrl = bestFormat.url || bestFormat.signatureCipher;
-    if (bestFormat.decipher && typeof bestFormat.decipher === 'function') {
-      try {
-        audioUrl = bestFormat.decipher(yt.session.player);
-      } catch (decipherError) {
-        console.warn('[Audio API] ⚠️ Échec du déchiffrement, utilisation de l\'URL brute');
-      }
-    }
+    const bestFormat = audioFormats[0];
+    const audioUrl = bestFormat.url;
 
-    console.log(`[Audio API] 🎵 Succès ! URL audio générée`);
+    console.log(`[Audio API] 🎵 URL audio générée avec succès (Codec: ${bestFormat.mimeType || bestFormat.mime_type})`);
 
     return NextResponse.json({
       success: true,
       audioUrl,
       title: videoTitle,
       videoId,
-      quality: `${bestFormat.audio_bitrate || bestFormat.bitrate || 'unknown'}bps`,
-      codec: bestFormat.mime_type?.split(';')[0] || 'unknown',
+      quality: `${bestFormat.audioBitrate || bestFormat.audio_bitrate || 'unknown'}bps`,
+      codec: (bestFormat.mimeType || bestFormat.mime_type || 'unknown').split(';')[0],
     }, {
       headers: {
         'Cache-Control': 'public, s-maxage=21600, stale-while-revalidate=43200',
@@ -102,12 +80,7 @@ export async function GET(req: NextRequest) {
     });
 
   } catch (error: any) {
-    console.error('==================================================');
-    console.error('[Audio API] ❌ ERREUR CRITIQUE:');
-    console.error('Message:', error.message);
-    console.error('Stack:', error.stack);
-    console.error('==================================================');
-
+    console.error('[Audio API] ❌ Erreur critique:', error.message);
     return NextResponse.json({ 
       error: 'Erreur interne du serveur',
       details: process.env.NODE_ENV === 'development' ? error.message : undefined
