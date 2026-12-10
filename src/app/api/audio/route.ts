@@ -37,20 +37,13 @@ export async function GET(req: NextRequest) {
     let quality = 'unknown';
 
     // ──────────────────────────────────────────────────────
-    // MÉTHODE 1 : @distube/ytdl-core (avec headers réalistes)
+    // MÉTHODE 1 : @distube/ytdl-core
     // ──────────────────────────────────────────────────────
     try {
       console.log(`[Audio API] 🎵 Tentative d'extraction via ytdl-core...`);
       
-      const info = await yt.getInfo(`https://www.youtube.com/watch?v=${videoId}`, {
-        requestOptions: {
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            'Accept-Language': 'fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7',
-            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
-          }
-        }
-      });
+      // ✅ CORRECTION : Suppression de requestOptions (géré nativement par la v5)
+      const info = await yt.getInfo(`https://www.youtube.com/watch?v=${videoId}`);
 
       const audioFormats = info.formats.filter((f: any) => f.hasAudio && !f.hasVideo);
       
@@ -78,7 +71,6 @@ export async function GET(req: NextRequest) {
         
         if (pipedRes.ok) {
           const pipedData = await pipedRes.json();
-          // Chercher le meilleur flux audio (opus ou m4a)
           const audioStream = pipedData.audioStreams?.find((s: any) => 
             s.codec === 'opus' || s.codec === 'm4a' || s.codec === 'webm'
           );
@@ -123,5 +115,5 @@ export async function GET(req: NextRequest) {
       error: 'Erreur interne du serveur',
       details: process.env.NODE_ENV === 'development' ? error.message : undefined
     }, { status: 500 });
-    }
+  }
 }
