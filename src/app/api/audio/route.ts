@@ -81,10 +81,20 @@ export async function GET(req: NextRequest) {
     });
 
   } catch (error: any) {
-    console.error('[Audio API] ❌ Erreur critique:', error.message);
+    // 🚨 MODE DÉBOGAGE ACTIVÉ : On logue et on renvoie l'erreur exacte
+    const errorMsg = error instanceof Error ? error.message : String(error);
+    const errorStack = error instanceof Error ? error.stack : 'No stack trace';
+    
+    console.error('==================================================');
+    console.error('[Audio API] ❌ ERREUR CRITIQUE EXÉCUTION:');
+    console.error('Message:', errorMsg);
+    console.error('Stack:', errorStack);
+    console.error('==================================================');
+
     return NextResponse.json({ 
       error: 'Erreur interne du serveur',
-      details: process.env.NODE_ENV === 'development' ? error.message : undefined
+      // TEMPORAIRE : Cela affichera l'erreur exacte dans ton navigateur pour le débogage
+      details: errorMsg 
     }, { status: 500 });
   }
 }
