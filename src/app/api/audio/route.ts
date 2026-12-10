@@ -11,68 +11,51 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    // 🛡️ CONTRE-MESURE : generate_session_locally: true empêche YouTube d'envoyer 
-    // l'UI spécifique au compte (comme les étagères de billets "TicketShelf" / "MenuCustomIconItem"),
-    // ce qui contourne le bug de parsing de youtubei.js et garde les logs propres.
+    // Initialisation d'InnerTube avec generate_session_locally pour éviter les bugs de parsing
     const yt = await Innertube.create({
-      generate_session_locally: true,
       retrieve_player: true,
+      generate_session_locally: true
     });
 
     const searchQuery = `${artist} - ${track}`;
-    console.log(`[Audio API] 🔍 Recherche pour : "${searchQuery}"`);
 
     const search = await yt.search(searchQuery, { type: 'video' });
 
     if (!search.results || search.results.length === 0) {
-      return NextResponse.json({ error: 'Piste introuvable sur YouTube' }, { status: 404 });
+      return NextResponse.json({ error: 'Piste introuvable on YouTube' }, { status: 404 });
     }
 
     const video = search.results[0] as any;
     const videoId = video.id;
     const videoTitle = video.title?.text || video.title || 'Unknown Title';
 
-    console.log(`[Audio API] ✅ Vidéo trouvée: "${videoTitle}" (${videoId})`);
-
-    // Récupération des infos de streaming
     const info = await yt.getInfo(videoId);
 
-    // 🛡️ EXTRACTION ROBUSTE : On vérifie à la fois 'formats' et 'adaptive_formats',
-    // et on normalise le nom de la propriété (mimeType ou mime_type) pour être compatible 
-    // avec toutes les versions de youtubei.js.
-    const formats = info.streaming_data?.formats || [];
-    const adaptiveFormats = info.streaming_data?.adaptive_formats || [];
-    const allFormats = [...formats, ...adaptiveFormats];
-
-    const audioFormats = allFormats.filter((f: any) => {
-      const mimeType = (f.mimeType || f.mime_type || '').toLowerCase();
-      return mimeType.includes('audio') && !mimeType.includes('video');
-    });
+    // Filtrer pour ne garder que les formats AUDIO purs
+    const audioFormats = info.streaming_data?.adaptive_formats?.filter(
+      (f: any) => f.has_audio && !f.has_video
+    ) || [];
 
     if (audioFormats.length === 0) {
-      console.warn(`[Audio API] ⚠️ Aucun format audio pur trouvé pour ${videoId}`);
-      return NextResponse.json({ error: 'Format audio non disponible pour cette vidéo' }, { status: 404 });
+      return NextResponse.json({ error: 'Aucun format audio disponible pour cette vidéo' }, { status: 500 });
     }
 
     // Trier par qualité (bitrate) et prendre le meilleur
-    audioFormats.sort((a: any, b: any) => {
-      const bitrateA = a.audioBitrate || a.audio_bitrate || 0;
-      const bitrateB = b.audioBitrate || b.audio_bitrate || 0;
-      return bitrateB - bitrateA;
-    });
-
+    audioFormats.sort((a: any, b: any) => (b.audio_bitrate || 0) - (a.audio_bitrate || 0));
     const bestFormat = audioFormats[0];
+
     const audioUrl = bestFormat.url;
 
-    console.log(`[Audio API] 🎵 URL audio générée avec succès (Codec: ${bestFormat.mimeType || bestFormat.mime_type})`);
+    console.log(`[Audio API] 🎵 URL audio générée avec succès (Codec: ${bestFormat.mime_type || 'unknown'})`);
 
     return NextResponse.json({
       success: true,
       audioUrl,
       title: videoTitle,
       videoId,
-      quality: `${bestFormat.audioBitrate || bestFormat.audio_bitrate || 'unknown'}bps`,
-      codec: (bestFormat.mimeType || bestFormat.mime_type || 'unknown').split(';')[0],
+      // ✅ Utilisation exclusive de snake_case pour correspondre aux types de youtubei.js
+      quality: `${bestFormat.audio_bitrate || 'unknown'}bps`,
+      codec: bestFormat.mime_type?.split(';')[0] || 'unknown',
     }, {
       headers: {
         'Cache-Control': 'public, s-maxage=21600, stale-while-revalidate=43200',
@@ -80,7 +63,7 @@ export async function GET(req: NextRequest) {
     });
 
   } catch (error: any) {
-    console.error('[Audio API] ❌ Erreur critique:', error.message);
+    console.error('[Audio API] ❌ Erreur critique:', error);
     return NextResponse.json({ 
       error: 'Erreur interne du serveur',
       details: process.env.NODE_ENV === 'development' ? error.message : undefined
