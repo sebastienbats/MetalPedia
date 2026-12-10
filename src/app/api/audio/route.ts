@@ -11,14 +11,20 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    // 🧹 NETTOYAGE DES TITRES : Supprime tout ce qui est entre parenthèses et les espaces superflus
+    // Ex: "Highway To Hell (Germany)" devient "Highway To Hell"
+    // Ex: "Riff Raff (Glasgow)" devient "Riff Raff"
     const cleanArtist = artist.replace(/\s*\([^)]*\)/g, '').trim();
     const cleanTrack = track.replace(/\s*\([^)]*\)/g, '').trim();
+    
     const searchQuery = `${cleanArtist} - ${cleanTrack}`;
 
+    // Initialisation d'InnerTube (youtubei.js)
     const yt = await Innertube.create({
       retrieve_player: true,
     });
 
+    // Recherche de la vidéo
     const search = await yt.search(searchQuery, { type: 'video' });
 
     if (!search.results || search.results.length === 0) {
@@ -28,21 +34,10 @@ export async function GET(req: NextRequest) {
     const video = search.results[0] as any;
     const videoId = video.id;
 
-    // 🛡️ PROTECTION : Intercepter les erreurs de parsing de youtubei.js
-    let info;
-    try {
-      info = await yt.getInfo(videoId);
-    } catch (parseError: any) {
-      // C'est ici que l'erreur "MenuCustomIconItem" sera interceptée
-      console.warn(`[Audio API] Erreur de parsing youtubei.js pour ${videoId} (bug connu de la librairie) :`, parseError.message);
-      
-      // On renvoie une erreur propre au lieu de faire planter la route (500)
-      return NextResponse.json({ 
-        error: 'Erreur de parsing YouTube (mise à jour de l\'API en cours). Veuillez réessayer plus tard.',
-        details: process.env.NODE_ENV === 'development' ? parseError.message : undefined
-      }, { status: 500 });
-    }
+    // Récupération des infos de la vidéo (les warnings de parsing comme MenuCustomIconItem sont gérés en interne par la librairie)
+    const info = await yt.getInfo(videoId);
 
+    // Filtrer pour ne garder que les formats AUDIO purs (pas de vidéo)
     const audioFormats = info.streaming_data?.adaptive_formats?.filter(
       (f: any) => f.has_audio && !f.has_video
     ) || [];
@@ -51,16 +46,17 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Aucun format audio disponible pour cette vidéo' }, { status: 500 });
     }
 
-    audioFormats.sort((a: any, b: any) => (b.audioBitrate || 0) - (a.audioBitrate || 0));
-    const bestFormat = audioFormats[0];
+    // Trier par qualité (bitrate) et prendre le meilleur
+    audioFormats.sort((a: any, b: any) => (b.audio_bitrate || 0) - (a.audio_bitrate || 0));
+    const bestFormat = audioFormats[0] as any;
 
     return NextResponse.json({
       success: true,
       audioUrl: bestFormat.url,
       title: video.title || searchQuery,
       videoId,
-      quality: `${bestFormat.audioBitrate || 'unknown'}bps`,
-      codec: bestFormat.mimeType?.split(';')[0] || 'unknown',
+      quality: `${bestFormat.audio_bitrate || 'unknown'}bps`,
+      codec: bestFormat.mime_type?.split(';')[0] || 'unknown',
     }, {
       headers: {
         'Cache-Control': 'public, s-maxage=21600, stale-while-revalidate=43200',
@@ -68,7 +64,7 @@ export async function GET(req: NextRequest) {
     });
 
   } catch (error: any) {
-    console.error('[Audio API] ❌ Erreur critique globale:', error.message);
+    console.error('[Audio API] ❌ Erreur critique:', error);
     return NextResponse.json({ 
       error: 'Erreur interne du serveur',
       details: process.env.NODE_ENV === 'development' ? error.message : undefined
