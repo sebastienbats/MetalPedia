@@ -27,9 +27,21 @@ export async function GET(req: NextRequest) {
 
     const video = search.results[0] as any;
     const videoId = video.id;
-    const videoTitle = video.title?.text || video.title || 'Unknown Title';
 
-    const info = await yt.getInfo(videoId);
+    // 🛡️ PROTECTION : Intercepter les erreurs de parsing de youtubei.js
+    let info;
+    try {
+      info = await yt.getInfo(videoId);
+    } catch (parseError: any) {
+      // C'est ici que l'erreur "MenuCustomIconItem" sera interceptée
+      console.warn(`[Audio API] Erreur de parsing youtubei.js pour ${videoId} (bug connu de la librairie) :`, parseError.message);
+      
+      // On renvoie une erreur propre au lieu de faire planter la route (500)
+      return NextResponse.json({ 
+        error: 'Erreur de parsing YouTube (mise à jour de l\'API en cours). Veuillez réessayer plus tard.',
+        details: process.env.NODE_ENV === 'development' ? parseError.message : undefined
+      }, { status: 500 });
+    }
 
     const audioFormats = info.streaming_data?.adaptive_formats?.filter(
       (f: any) => f.has_audio && !f.has_video
@@ -39,17 +51,16 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Aucun format audio disponible pour cette vidéo' }, { status: 500 });
     }
 
-    audioFormats.sort((a: any, b: any) => (b.audio_bitrate || b.bitrate || 0) - (a.audio_bitrate || a.bitrate || 0));
-    const bestFormat = audioFormats[0] as any;
+    audioFormats.sort((a: any, b: any) => (b.audioBitrate || 0) - (a.audioBitrate || 0));
+    const bestFormat = audioFormats[0];
 
     return NextResponse.json({
       success: true,
       audioUrl: bestFormat.url,
-      title: videoTitle,
+      title: video.title || searchQuery,
       videoId,
-      // ✅ Cast en 'any' pour contourner les limitations strictes des types Format de youtubei.js
-      quality: `${bestFormat.audio_bitrate || bestFormat.bitrate || 'unknown'}bps`,
-      codec: bestFormat.mime_type?.split(';')[0] || bestFormat.mimeType?.split(';')[0] || 'unknown',
+      quality: `${bestFormat.audioBitrate || 'unknown'}bps`,
+      codec: bestFormat.mimeType?.split(';')[0] || 'unknown',
     }, {
       headers: {
         'Cache-Control': 'public, s-maxage=21600, stale-while-revalidate=43200',
@@ -57,7 +68,7 @@ export async function GET(req: NextRequest) {
     });
 
   } catch (error: any) {
-    console.error('[Audio API] ❌ Erreur critique:', error);
+    console.error('[Audio API] ❌ Erreur critique globale:', error.message);
     return NextResponse.json({ 
       error: 'Erreur interne du serveur',
       details: process.env.NODE_ENV === 'development' ? error.message : undefined
