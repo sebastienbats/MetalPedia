@@ -43,10 +43,10 @@ export async function GET(req: NextRequest) {
     // ✅ SPÉCIFICATION 5 : Logs de débogage - ID et titre de la vidéo trouvée
     console.log(`[Audio API] ✅ Vidéo trouvée: "${videoTitle}" (${videoId})`);
 
-    // ✅ SPÉCIFICATION 3 : Gestion des warnings
+    // ✅ SPÉCIFICATION 3 : Gestion des warnings (Le filet de sécurité)
     // On isole l'appel à yt.getInfo() dans un try/catch pour éviter que les warnings
     // de parsing internes à youtubei.js (comme MenuCustomIconItem) ne fassent planter la requête.
-    let info;
+    let info: any;
     try {
       info = await yt.getInfo(videoId);
     } catch (parseError: any) {
@@ -102,7 +102,7 @@ export async function GET(req: NextRequest) {
     });
 
   } catch (error: any) {
-    // ✅ SPÉCIFICATION 5 : Logs de débogage - Message d'erreur exact en cas d'échec
+    // ✅ SPÉCIFICATION 5 : Logs de débogage - Message d'erreur exact en cas d'échec global
     console.error('==================================================');
     console.error('[Audio API] ❌ ERREUR CRITIQUE:');
     console.error('Message:', error.message);
