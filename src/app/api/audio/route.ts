@@ -44,17 +44,23 @@ export async function GET(req: NextRequest) {
     console.log(`[Audio API] ✅ Vidéo trouvée: "${videoTitle}" (${videoId})`);
 
     // ✅ SPÉCIFICATION 3 : Gestion des warnings (Le filet de sécurité)
-    // On isole l'appel à yt.getInfo() dans un try/catch pour éviter que les warnings
-    // de parsing internes à youtubei.js (comme MenuCustomIconItem) ne fassent planter la requête.
+    // On intercepte console.warn pour masquer les avertissements de parsing JIT de youtubei.js
+    const originalWarn = console.warn;
+    console.warn = (...args: any[]) => {
+      const msg = typeof args[0] === 'string' ? args[0] : '';
+      // Ignore uniquement les warnings de génération JIT de classes inconnues (ex: CardView, MenuCustomIconItem)
+      if (msg.includes('JIT generated') || msg.includes('not found!')) {
+        return; 
+      }
+      originalWarn(...args);
+    };
+
     let info: any;
     try {
       info = await yt.getInfo(videoId);
-    } catch (parseError: any) {
-      console.warn(`[Audio API] ⚠️ Warning de parsing youtubei.js pour ${videoId}:`, parseError.message);
-      return NextResponse.json({ 
-        error: 'Erreur de parsing YouTube (mise à jour de l\'API en cours). Veuillez réessayer plus tard.',
-        details: process.env.NODE_ENV === 'development' ? parseError.message : undefined
-      }, { status: 500 });
+    } finally {
+      // On restaure le console.warn original immédiatement après l'appel
+      console.warn = originalWarn;
     }
 
     // ✅ SPÉCIFICATION 6 : Fonctionnalités intactes - Filtrage audio
