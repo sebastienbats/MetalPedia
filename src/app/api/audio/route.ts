@@ -1,3 +1,16 @@
+// 🛡️ POLYFILL : Pour la classe Text requise par le parser JIT de youtubei.js dans Node.js
+// Cela évite les erreurs "Text is not defined" lors de la génération JIT de classes comme CardView
+if (typeof globalThis.Text === 'undefined') {
+  (globalThis as any).Text = class Text {
+    text: string;
+    runs: any[];
+    constructor(data: any) {
+      this.text = data?.runs?.map((r: any) => r.text).join('') || data?.simpleText || '';
+      this.runs = data?.runs || [];
+    }
+  };
+}
+
 import { NextRequest, NextResponse } from 'next/server';
 import { Innertube } from 'youtubei.js';
 
@@ -44,23 +57,34 @@ export async function GET(req: NextRequest) {
     console.log(`[Audio API] ✅ Vidéo trouvée: "${videoTitle}" (${videoId})`);
 
     // ✅ SPÉCIFICATION 3 : Gestion des warnings (Le filet de sécurité)
-    // On intercepte console.warn pour masquer les avertissements de parsing JIT de youtubei.js
+    // On intercepte console.warn et console.error pour masquer les avertissements de parsing JIT de youtubei.js
     const originalWarn = console.warn;
-    console.warn = (...args: any[]) => {
+    const originalError = console.error;
+    
+    const suppressYouTubeJIT = (...args: any[]) => {
       const msg = typeof args[0] === 'string' ? args[0] : '';
       // Ignore uniquement les warnings de génération JIT de classes inconnues (ex: CardView, MenuCustomIconItem)
       if (msg.includes('JIT generated') || msg.includes('not found!')) {
         return; 
       }
-      originalWarn(...args);
+      // Si ce n'est pas un warning JIT, on laisse passer le log normalement
+      if (args[0] instanceof Error || msg.includes('Error:')) {
+        originalError(...args);
+      } else {
+        originalWarn(...args);
+      }
     };
+
+    console.warn = suppressYouTubeJIT;
+    console.error = suppressYouTubeJIT;
 
     let info: any;
     try {
       info = await yt.getInfo(videoId);
     } finally {
-      // On restaure le console.warn original immédiatement après l'appel
+      // On restaure les consoles originales immédiatement après l'appel
       console.warn = originalWarn;
+      console.error = originalError;
     }
 
     // ✅ SPÉCIFICATION 6 : Fonctionnalités intactes - Filtrage audio
