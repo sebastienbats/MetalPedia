@@ -91,7 +91,7 @@ export default function BandDetailClient({
   const [isLoadingLyrics, setIsLoadingLyrics] = useState(false);
   const [lyricsError, setLyricsError] = useState<string | null>(null);
 
-  // États pour l'audio de la piste sélectionnée (API Piped)
+  // États pour l'audio de la piste sélectionnée
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [isSearchingAudio, setIsSearchingAudio] = useState(false);
   const [audioError, setAudioError] = useState<string | null>(null);
@@ -287,7 +287,7 @@ export default function BandDetailClient({
     setAudioInfo(null);
   };
 
-  // CLIC SUR UNE PISTE → PAROLES (LRCLIB) + AUDIO (PIPED)
+  // CLIC SUR UNE PISTE → PAROLES + AUDIO
   const handleTrackClick = async (track: TrackData) => {
     if (selectedTrack?.title === track.title) {
       resetTrackSelection();
@@ -695,14 +695,14 @@ export default function BandDetailClient({
 
               {!selectedTrack ? (
                 // 📀 MODE POCHETTE
-                <div className="flex-1 flex items-center justify-center w-full">
+                <div className="flex-1 flex items-center justify-center w-full h-full p-4">
                   {selectedAlbum.image_url ? (
                     <Image
                       src={selectedAlbum.image_url}
                       alt={`Pochette de ${selectedAlbum.title}`}
                       width={800}
                       height={800}
-                      className="object-contain w-full max-h-full drop-shadow-2xl"
+                      className="h-full w-auto max-w-full object-contain drop-shadow-2xl"
                       priority
                       unoptimized
                     />
@@ -778,7 +778,7 @@ export default function BandDetailClient({
                   )}
                 </div>
 
-                {/* 🆕 LECTEUR AUDIO (API PIPED) - DÉPLACÉ ICI */}
+                {/* LECTEUR AUDIO */}
                 <div className="mb-6">
                   {isSearchingAudio ? (
                     <div className="flex items-center justify-center py-2 text-xs text-gray-400">
