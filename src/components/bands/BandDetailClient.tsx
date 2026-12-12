@@ -658,7 +658,7 @@ export default function BandDetailClient({
       {/* MODALE D'ALBUM : POCHETTE / PAROLES + AUDIO / TRACKLIST */}
       {selectedAlbum && (
         <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-black/90 backdrop-blur-md !mt-0 overflow-y-auto"
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-black/90 backdrop-blur-md !mt-0"
           onClick={closeAlbumModal}
         >
           <div
@@ -695,18 +695,17 @@ export default function BandDetailClient({
 
               {!selectedTrack ? (
                 // 📀 MODE POCHETTE
-                <div className="flex-1 flex items-center justify-center w-full h-full">
+                <div className="flex-1 flex items-center justify-center w-full">
                   {selectedAlbum.image_url ? (
-                    <div className="relative w-full h-full flex items-center justify-center">
-                      <Image
-                        src={selectedAlbum.image_url}
-                        alt={`Pochette de ${selectedAlbum.title}`}
-                        fill
-                        className="object-contain drop-shadow-2xl"
-                        priority
-                        unoptimized
-                      />
-                    </div>
+                    <Image
+                      src={selectedAlbum.image_url}
+                      alt={`Pochette de ${selectedAlbum.title}`}
+                      width={800}
+                      height={800}
+                      className="object-contain w-full max-h-full drop-shadow-2xl"
+                      priority
+                      unoptimized
+                    />
                   ) : (
                     <div className="text-7xl text-metal-gray">💿</div>
                   )}
