@@ -681,7 +681,7 @@ export default function BandDetailClient({
             {/* ═══════════════════════════════════════════════ */}
             {/* PARTIE GAUCHE : POCHETTE OU PAROLES            */}
             {/* ═══════════════════════════════════════════════ */}
-            <div className="w-full lg:w-1/2 p-4 sm:p-6 pt-12 sm:pt-14 flex flex-col justify-center bg-black/20 min-h-[400px]">
+            <div className="w-full lg:w-1/2 p-4 sm:p-6 pt-12 sm:pt-14 flex flex-col bg-black/20 min-h-[400px] max-h-[50vh] lg:max-h-[70vh] overflow-hidden relative">
 
               {/* Bouton retour à la pochette */}
               {selectedTrack && (
@@ -695,23 +695,25 @@ export default function BandDetailClient({
 
               {!selectedTrack ? (
                 // 📀 MODE POCHETTE
-                selectedAlbum.image_url ? (
-                  <Image
-                    src={selectedAlbum.image_url}
-                    alt={`Pochette de ${selectedAlbum.title}`}
-                    width={800}
-                    height={800}
-                    className="object-contain w-full max-h-[50vh] lg:max-h-[70vh] drop-shadow-2xl mx-auto"
-                    priority
-                    unoptimized
-                  />
-                ) : (
-                  <div className="flex items-center justify-center text-7xl text-metal-gray">💿</div>
-                )
+                <div className="flex-1 flex items-center justify-center">
+                  {selectedAlbum.image_url ? (
+                    <Image
+                      src={selectedAlbum.image_url}
+                      alt={`Pochette de ${selectedAlbum.title}`}
+                      width={800}
+                      height={800}
+                      className="object-contain w-full max-h-full drop-shadow-2xl"
+                      priority
+                      unoptimized
+                    />
+                  ) : (
+                    <div className="text-7xl text-metal-gray">💿</div>
+                  )}
+                </div>
               ) : (
                 // 🎤 MODE PAROLES SEULEMENT (Audio déplacé à droite)
-                <div className="w-full h-full flex flex-col">
-                  <div className="mb-3 text-center">
+                <div className="flex-1 flex flex-col min-h-0">
+                  <div className="mb-3 text-center shrink-0">
                     <p className="text-metal-fire font-semibold text-sm sm:text-base">
                       🎵 {selectedTrack.title}
                     </p>
@@ -720,32 +722,34 @@ export default function BandDetailClient({
                     </p>
                   </div>
 
-                  {/* Paroles */}
-                  {isLoadingLyrics ? (
-                    <div className="flex items-center justify-center flex-1 py-8">
-                      <span className="animate-spin text-metal-fire mr-2">⏳</span>
-                      <span className="text-gray-400 text-sm">Chargement des paroles...</span>
-                    </div>
-                  ) : lyricsError ? (
-                    <div className="flex items-center justify-center flex-1 text-center py-8">
-                      <div>
-                        <p className="text-4xl mb-3">🎤</p>
-                        <p className="text-gray-500 text-sm italic">{lyricsError}</p>
+                  {/* Zone de scroll dédiée aux paroles */}
+                  <div className="flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-metal-gray scrollbar-track-transparent min-h-0 pr-2">
+                    {isLoadingLyrics ? (
+                      <div className="flex items-center justify-center h-full py-8">
+                        <span className="animate-spin text-metal-fire mr-2">⏳</span>
+                        <span className="text-gray-400 text-sm">Chargement des paroles...</span>
                       </div>
-                    </div>
-                  ) : lyrics.length > 0 ? (
-                    <div className="flex-1 overflow-hidden min-h-[220px]">
-                      <SyncedLyricsViewer
-                        lyrics={lyrics}
-                        audioRef={audioRef}
-                        className="h-full"
-                      />
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-center flex-1 py-8">
-                      <p className="text-gray-500 text-sm italic">Aucune parole disponible</p>
-                    </div>
-                  )}
+                    ) : lyricsError ? (
+                      <div className="flex items-center justify-center h-full text-center py-8">
+                        <div>
+                          <p className="text-4xl mb-3">🎤</p>
+                          <p className="text-gray-500 text-sm italic">{lyricsError}</p>
+                        </div>
+                      </div>
+                    ) : lyrics.length > 0 ? (
+                      <div className="h-full pb-4">
+                        <SyncedLyricsViewer
+                          lyrics={lyrics}
+                          audioRef={audioRef}
+                          className="h-full"
+                        />
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-center h-full py-8">
+                        <p className="text-gray-500 text-sm italic">Aucune parole disponible</p>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
