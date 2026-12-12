@@ -687,7 +687,7 @@ export default function BandDetailClient({
               {selectedTrack && (
                 <button
                   onClick={resetTrackSelection}
-                  className="absolute top-14 left-4 z-20 text-xs text-gray-400 hover:text-metal-fire transition-colors bg-black/70 hover:bg-black/90 px-3 py-1.5 rounded-full border border-white/20 flex items-center gap-1"
+                  className="absolute top-2 left-2 z-20 text-xs text-gray-400 hover:text-metal-fire transition-colors bg-black/70 hover:bg-black/90 px-3 py-1.5 rounded-full border border-white/20 flex items-center gap-1"
                 >
                   ← Retour à la pochette
                 </button>
