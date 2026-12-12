@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
     // ✅ SPÉCIFICATION 5 : Logs de débogage - Requête exacte envoyée
     console.log(`[Audio API] 🔍 Recherche pour : "${searchQuery}"`);
 
-    // ✅ SPÉCIFICATION 2 : Compatibilité avec youtubei.js v18.3.0
+    // ✅ SPÉCIFICATION 2 : Compatibilité avec youtubei.js
     // Initialisation d'InnerTube avec generate_session_locally pour éviter les bugs de parsing
     // liés aux étagères de billets (TicketShelf / MenuCustomIconItem)
     const yt = await Innertube.create({
@@ -87,11 +87,12 @@ export async function GET(req: NextRequest) {
       console.error = originalError;
     }
 
-    // ✅ SPÉCIFICATION 6 : Fonctionnalités intactes - Filtrage audio
-    // On filtre pour ne garder que les formats AUDIO purs (pas de vidéo pour économiser la bande passante)
-    const audioFormats = info.streaming_data?.adaptive_formats?.filter(
-      (f: any) => f.has_audio && !f.has_video
-    ) || [];
+    // ✅ SPÉCIFICATION 6 : Fonctionnalités intactes - Filtrage audio ultra-robuste basé sur le mimeType
+    const audioFormats = info.streaming_data?.adaptive_formats?.filter((f: any) => {
+      const mimeType = (f.mimeType || f.mime_type || '').toLowerCase();
+      // On garde uniquement les formats qui contiennent "audio/" et PAS "video"
+      return mimeType.includes('audio/') && !mimeType.includes('video');
+    }) || [];
 
     if (audioFormats.length === 0) {
       console.warn(`[Audio API] ⚠️ Aucun format audio pur trouvé pour ${videoId}`);
@@ -99,7 +100,11 @@ export async function GET(req: NextRequest) {
     }
 
     // ✅ SPÉCIFICATION 6 : Fonctionnalités intactes - Tri par bitrate (meilleure qualité)
-    audioFormats.sort((a: any, b: any) => (b.audio_bitrate || 0) - (a.audio_bitrate || 0));
+    audioFormats.sort((a: any, b: any) => {
+      const bitrateA = a.audio_bitrate || a.audioBitrate || 0;
+      const bitrateB = b.audio_bitrate || b.audioBitrate || 0;
+      return bitrateB - bitrateA;
+    });
 
     // ✅ SPÉCIFICATION 4 : Typage sécurisé avec cast 'as any'
     // Cela évite les erreurs TypeScript sur les propriétés audio_bitrate et mime_type
@@ -116,15 +121,15 @@ export async function GET(req: NextRequest) {
     }
 
     // ✅ SPÉCIFICATION 5 : Logs de débogage - Codec et confirmation de génération
-    console.log(`[Audio API] 🎵 URL audio générée avec succès (Codec: ${bestFormat.mime_type || 'unknown'})`);
+    console.log(`[Audio API] 🎵 URL audio générée avec succès (Codec: ${bestFormat.mime_type || bestFormat.mimeType || 'unknown'})`);
 
     return NextResponse.json({
       success: true,
       audioUrl,
       title: videoTitle,
       videoId,
-      quality: `${bestFormat.audio_bitrate || 'unknown'}bps`,
-      codec: bestFormat.mime_type?.split(';')[0] || 'unknown',
+      quality: `${bestFormat.audio_bitrate || bestFormat.audioBitrate || 'unknown'}bps`,
+      codec: (bestFormat.mime_type || bestFormat.mimeType || 'unknown').split(';')[0],
     }, {
       headers: {
         'Cache-Control': 'public, s-maxage=21600, stale-while-revalidate=43200',
