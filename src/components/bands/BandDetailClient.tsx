@@ -763,7 +763,7 @@ export default function BandDetailClient({
             >
               <div className="p-4 sm:p-6 pt-12 sm:pt-14 lg:pt-10 flex-1 overflow-y-auto max-h-[50vh] lg:max-h-[70vh] scrollbar-thin scrollbar-thumb-metal-gray scrollbar-track-transparent">
                 <h3 className="text-white font-metal text-xl sm:text-2xl text-center lg:text-left mb-4">
-                  {selectedAlbum.title}
+                 📀 {selectedAlbum.title}
                 </h3>
 
                 {/* INFORMATIONS */}
