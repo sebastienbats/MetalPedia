@@ -25,23 +25,18 @@ export async function GET(req: NextRequest) {
 
   try {
     // ✅ SPÉCIFICATION 1 : Nettoyage actif des titres
-    // Supprime les mentions entre parenthèses (ex: "Highway To Hell (Germany)" → "Highway To Hell")
     const cleanArtist = artist.replace(/\s*\([^)]*\)/g, '').trim();
     const cleanTrack = track.replace(/\s*\([^)]*\)/g, '').trim();
     const searchQuery = `${cleanArtist} - ${cleanTrack}`;
 
-    // ✅ SPÉCIFICATION 5 : Logs de débogage - Requête exacte envoyée
     console.log(`[Audio API] 🔍 Recherche pour : "${searchQuery}"`);
 
     // ✅ SPÉCIFICATION 2 : Compatibilité avec youtubei.js
-    // Initialisation d'InnerTube avec generate_session_locally pour éviter les bugs de parsing
-    // liés aux étagères de billets (TicketShelf / MenuCustomIconItem)
     const yt = await Innertube.create({
       retrieve_player: true,
       generate_session_locally: true
     });
 
-    // Recherche de la vidéo
     const search = await yt.search(searchQuery, { type: 'video' });
 
     if (!search.results || search.results.length === 0) {
@@ -53,17 +48,15 @@ export async function GET(req: NextRequest) {
     const videoId = video.id;
     const videoTitle = video.title?.text || video.title || 'Unknown Title';
 
-    // ✅ SPÉCIFICATION 5 : Logs de débogage - ID et titre de la vidéo trouvée
     console.log(`[Audio API] ✅ Vidéo trouvée: "${videoTitle}" (${videoId})`);
 
     // ✅ SPÉCIFICATION 3 : Gestion des warnings (Le filet de sécurité)
-    // On intercepte console.warn et console.error pour masquer les avertissements de parsing JIT de youtubei.js
     const originalWarn = console.warn;
     const originalError = console.error;
     
     const suppressYouTubeJIT = (...args: any[]) => {
       const msg = typeof args[0] === 'string' ? args[0] : '';
-      // Ignore uniquement les warnings de génération JIT de classes inconnues (ex: CardView, MenuCustomIconItem)
+      // Ignore uniquement les warnings de génération JIT de classes inconnues
       if (msg.includes('JIT generated') || msg.includes('not found!')) {
         return; 
       }
@@ -87,19 +80,30 @@ export async function GET(req: NextRequest) {
       console.error = originalError;
     }
 
-    // ✅ SPÉCIFICATION 6 : Fonctionnalités intactes - Filtrage audio ultra-robuste basé sur le mimeType
-    const audioFormats = info.streaming_data?.adaptive_formats?.filter((f: any) => {
+    // ✅ SPÉCIFICATION 6 : Filtrage audio ultra-robuste basé sur le mimeType
+    const allAdaptiveFormats = info.streaming_data?.adaptive_formats || [];
+    const audioFormats = allAdaptiveFormats.filter((f: any) => {
       const mimeType = (f.mimeType || f.mime_type || '').toLowerCase();
       // On garde uniquement les formats qui contiennent "audio/" et PAS "video"
       return mimeType.includes('audio/') && !mimeType.includes('video');
-    }) || [];
+    });
 
+    // ✅ SPÉCIFICATION 7 : Diagnostic Avancé en cas d'échec du filtre
     if (audioFormats.length === 0) {
-      console.warn(`[Audio API] ⚠️ Aucun format audio pur trouvé pour ${videoId}`);
-      return NextResponse.json({ error: 'Aucun format audio disponible pour cette vidéo' }, { status: 500 });
+      const availableMimeTypes = allAdaptiveFormats.map((f: any) => f.mimeType || f.mime_type || 'unknown');
+      
+      console.error('==================================================');
+      console.error(`[Audio API] ⚠️ DIAGNOSTIC: Aucun format audio pur trouvé pour ${videoId}`);
+      console.error(`[Audio API] 📊 MimeTypes disponibles:`, availableMimeTypes);
+      console.error('==================================================');
+      
+      return NextResponse.json({ 
+        error: 'Aucun format audio disponible pour cette vidéo',
+        debug: { videoId, availableMimeTypes } // Renvoyé au frontend pour inspection immédiate
+      }, { status: 500 });
     }
 
-    // ✅ SPÉCIFICATION 6 : Fonctionnalités intactes - Tri par bitrate (meilleure qualité)
+    // ✅ SPÉCIFICATION 6 : Tri par bitrate (meilleure qualité)
     audioFormats.sort((a: any, b: any) => {
       const bitrateA = a.audio_bitrate || a.audioBitrate || 0;
       const bitrateB = b.audio_bitrate || b.audioBitrate || 0;
@@ -107,7 +111,6 @@ export async function GET(req: NextRequest) {
     });
 
     // ✅ SPÉCIFICATION 4 : Typage sécurisé avec cast 'as any'
-    // Cela évite les erreurs TypeScript sur les propriétés audio_bitrate et mime_type
     const bestFormat = audioFormats[0] as any;
 
     // Déchiffrement de l'URL si nécessaire (InnerTube gère cela nativement)
