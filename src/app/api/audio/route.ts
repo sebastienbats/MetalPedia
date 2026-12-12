@@ -37,6 +37,19 @@ export async function GET(req: NextRequest) {
       generate_session_locally: true
     });
 
+    // Fonction utilitaire pour extraire les formats audio de manière infaillible
+    const getAudioFormats = (info: any) => {
+      const allFormats = [
+        ...(info.streaming_data?.adaptive_formats || []),
+        ...(info.streaming_data?.formats || [])
+      ];
+      return allFormats.filter((f: any) => {
+        const mimeType = (f.mimeType || f.mime_type || '').toLowerCase();
+        // On garde uniquement les formats qui contiennent "audio" et PAS "video"
+        return mimeType.includes('audio') && !mimeType.includes('video');
+      });
+    };
+
     const search = await yt.search(searchQuery, { type: 'video' });
 
     if (!search.results || search.results.length === 0) {
@@ -75,11 +88,7 @@ export async function GET(req: NextRequest) {
 
     try {
       const info = await yt.getInfo(finalVideoId);
-      const allAdaptiveFormats = info.streaming_data?.adaptive_formats || [];
-      finalAudioFormats = allAdaptiveFormats.filter((f: any) => {
-        const mimeType = (f.mimeType || f.mime_type || '').toLowerCase();
-        return mimeType.includes('audio/') && !mimeType.includes('video');
-      });
+      finalAudioFormats = getAudioFormats(info);
     } catch (infoError) {
       console.warn(`[Audio API] ⚠️ Échec de getInfo pour ${finalVideoId}`);
     } finally {
@@ -88,7 +97,7 @@ export async function GET(req: NextRequest) {
       console.error = originalError;
     }
 
-    // ✅ SPÉCIFICATION 8 : Recherche de secours (Fallback) si le premier résultat n'a pas de formats audio
+    // ✅ SPÉCIFICATION 4 : Recherche de secours (Fallback) si le premier résultat n'a pas de formats audio
     if (finalAudioFormats.length === 0) {
       console.warn(`[Audio API] ⚠️ Aucun format audio pour le 1er résultat. Activation du fallback...`);
       
@@ -113,18 +122,14 @@ export async function GET(req: NextRequest) {
             
             try {
               const fallbackInfo = await yt.getInfo(fallbackVideoId);
-              const fallbackAdaptiveFormats = fallbackInfo.streaming_data?.adaptive_formats || [];
-              const fallbackAudioFormats = fallbackAdaptiveFormats.filter((f: any) => {
-                const mimeType = (f.mimeType || f.mime_type || '').toLowerCase();
-                return mimeType.includes('audio/') && !mimeType.includes('video');
-              });
+              const fallbackAudioFormatsTemp = getAudioFormats(fallbackInfo);
 
-              if (fallbackAudioFormats.length > 0) {
+              if (fallbackAudioFormatsTemp.length > 0) {
                 console.log(`[Audio API] ✅ Succès avec la recherche de secours : "${query}"`);
                 finalVideo = fallbackVideo;
                 finalVideoId = fallbackVideoId;
                 finalVideoTitle = (fallbackVideo as any).title?.text || (fallbackVideo as any).title || 'Unknown Title';
-                finalAudioFormats = fallbackAudioFormats;
+                finalAudioFormats = fallbackAudioFormatsTemp;
                 break; // On a trouvé un format audio, on sort de la boucle
               }
             } finally {
@@ -138,7 +143,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // ✅ SPÉCIFICATION 7 : Diagnostic Avancé en cas d'échec total (après fallback)
+    // ✅ SPÉCIFICATION 5 : Diagnostic Avancé en cas d'échec total (après fallback)
     if (finalAudioFormats.length === 0) {
       console.error('==================================================');
       console.error(`[Audio API] ⚠️ DIAGNOSTIC: Aucun format audio pur trouvé après fallback`);
@@ -157,7 +162,7 @@ export async function GET(req: NextRequest) {
       return bitrateB - bitrateA;
     });
 
-    // ✅ SPÉCIFICATION 4 : Typage sécurisé avec cast 'as any'
+    // ✅ SPÉCIFICATION 7 : Typage sécurisé avec cast 'as any'
     const bestFormat = finalAudioFormats[0] as any;
 
     // Déchiffrement de l'URL si nécessaire (InnerTube gère cela nativement)
@@ -170,7 +175,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // ✅ SPÉCIFICATION 5 : Logs de débogage - Codec et confirmation de génération
+    // ✅ SPÉCIFICATION 8 : Logs de débogage - Codec et confirmation de génération
     console.log(`[Audio API] 🎵 URL audio générée avec succès (Codec: ${bestFormat.mime_type || bestFormat.mimeType || 'unknown'})`);
 
     return NextResponse.json({
@@ -187,7 +192,7 @@ export async function GET(req: NextRequest) {
     });
 
   } catch (error: any) {
-    // ✅ SPÉCIFICATION 5 : Logs de débogage - Message d'erreur exact en cas d'échec global
+    // ✅ SPÉCIFICATION 9 : Logs de débogage - Message d'erreur exact en cas d'échec global
     console.error('==================================================');
     console.error('[Audio API] ❌ ERREUR CRITIQUE:');
     console.error('Message:', error.message);
