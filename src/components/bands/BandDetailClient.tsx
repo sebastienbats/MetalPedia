@@ -715,7 +715,7 @@ export default function BandDetailClient({
                 <div className="flex-1 flex flex-col min-h-0">
                   <div className="mb-3 text-center shrink-0">
                     <p className="text-metal-fire font-semibold text-sm sm:text-base">
-                      🎵 {selectedTrack.title}
+                      🎤 {selectedTrack.title}
                     </p>
                     <p className="text-gray-500 text-xs mt-1">
                       {band.name} • {selectedAlbum.title}
