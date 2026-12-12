@@ -695,17 +695,18 @@ export default function BandDetailClient({
 
               {!selectedTrack ? (
                 // 📀 MODE POCHETTE
-                <div className="flex-1 flex items-center justify-center">
+                <div className="flex-1 flex items-center justify-center w-full h-full">
                   {selectedAlbum.image_url ? (
-                    <Image
-                      src={selectedAlbum.image_url}
-                      alt={`Pochette de ${selectedAlbum.title}`}
-                      width={800}
-                      height={800}
-                      className="object-contain w-full max-h-full drop-shadow-2xl"
-                      priority
-                      unoptimized
-                    />
+                    <div className="relative w-full h-full flex items-center justify-center">
+                      <Image
+                        src={selectedAlbum.image_url}
+                        alt={`Pochette de ${selectedAlbum.title}`}
+                        fill
+                        className="object-contain drop-shadow-2xl"
+                        priority
+                        unoptimized
+                      />
+                    </div>
                   ) : (
                     <div className="text-7xl text-metal-gray">💿</div>
                   )}
