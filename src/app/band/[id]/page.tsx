@@ -6,8 +6,8 @@ import BandDetailClient from '@/components/bands/BandDetailClient';
 import Loader from '@/components/ui/Loader';
 
 // ✅ OPTIMISATION ISR : 
-// Fallback de 24h (86400 secondes). 
-// La page sera revalidée automatiquement après 24h, OU instantanément via revalidateTag('band' ou 'band-{id}').
+// Indique à Next.js de régénérer cette page au maximum 1 fois toutes les 24 heures (86400 secondes).
+// Cela réduit considérablement les coûts de calcul (compute) sur Vercel.
 export const revalidate = 86400;
 
 interface Props {
@@ -29,15 +29,13 @@ export default async function BandPage({ params }: Props) {
   }
 
   try {
-    // ✅ OPTIMISATION ISR : Ajout des tags pour la revalidation à la demande
-    // Si tu mets à jour ce groupe via un webhook ou une action serveur, 
-    // appelle revalidateTag('band') et revalidateTag(`band-${bandId}`) pour invalider ce cache spécifiquement.
-    const revalidateOptions = { next: { tags: ['band', `band-${bandId}`] } };
-
+    // Note : Pour une optimisation ISR complète au niveau des données, assure-toi que 
+    // les fonctions de `metalServerApi` utilisent bien l'option `{ next: { revalidate: 86400 } }` 
+    // dans leurs appels `fetch` internes. Sinon, le cache de la page (ci-dessus) s'applique quand même.
     const [band, albums, members] = await Promise.all([
-      metalServerApi.getBand(bandId, revalidateOptions),
-      metalServerApi.getBandAlbums(bandId, revalidateOptions),
-      metalServerApi.getBandMembers(bandId, revalidateOptions),
+      metalServerApi.getBand(bandId),
+      metalServerApi.getBandAlbums(bandId),
+      metalServerApi.getBandMembers(bandId),
     ]);
 
     if (!band) {
@@ -64,8 +62,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   try {
     const bandId = parseInt(id, 10);
     
-    // ✅ OPTIMISATION ISR : Le tag est également appliqué ici pour que les métadonnées soient revalidées en même temps
-    const band = await metalServerApi.getBand(bandId, { next: { tags: ['band', `band-${bandId}`] } });
+    // Les métadonnées bénéficient également du cache défini par `export const revalidate`
+    const band = await metalServerApi.getBand(bandId);
     
     if (!band) {
       return { title: 'Groupe introuvable' };
