@@ -101,14 +101,14 @@ export interface QuizQuestion {
 }
 
 // ═══════════════════════════════════════════════════════════
-// API DES GROUPES (Optimisée pour ISR)
+// API DES GROUPES
 // ═══════════════════════════════════════════════════════════
 
 export const metalServerApi = {
   async getBand(id: number): Promise<Band | null> {
     const { data, error } = await (supabase as any)
       .from('bands')
-      .select('*', { next: { tags: ['bands', `band-${id}`], revalidate: 86400 } })
+      .select('*')
       .eq('id', id)
       .single() as { data: BandRow | null; error: any };
 
@@ -119,7 +119,7 @@ export const metalServerApi = {
   async getBandAlbums(bandId: number): Promise<Album[]> {
     const { data, error } = await (supabase as any)
       .from('albums')
-      .select('*', { next: { tags: ['bands', `band-${bandId}`, 'albums'], revalidate: 86400 } })
+      .select('*')
       .eq('band_id', bandId)
       .order('year', { ascending: false }) as { data: AlbumRow[] | null; error: any };
 
@@ -130,7 +130,7 @@ export const metalServerApi = {
   async getBandMembers(bandId: number): Promise<BandMember[]> {
     const { data, error } = await (supabase as any)
       .from('members')
-      .select('*', { next: { tags: ['bands', `band-${bandId}`, 'members'], revalidate: 86400 } })
+      .select('*')
       .eq('band_id', bandId)
       .order('is_active', { ascending: false })
       .order('role', { ascending: true }) as { data: BandMemberRow[] | null; error: any };
@@ -142,7 +142,7 @@ export const metalServerApi = {
   async searchBands(query: string): Promise<Band[]> {
     const { data, error } = await (supabase as any)
       .from('bands')
-      .select('*', { next: { tags: ['bands'], revalidate: 3600 } }) // Cache 1h pour la recherche
+      .select('*')
       .ilike('name', `%${query}%`)
       .limit(20) as { data: BandRow[] | null; error: any };
 
@@ -153,7 +153,7 @@ export const metalServerApi = {
   async getBandsByGenre(genre: string): Promise<Band[]> {
     const { data, error } = await (supabase as any)
       .from('bands')
-      .select('*', { next: { tags: ['bands'], revalidate: 3600 } })
+      .select('*')
       .ilike('genre', `%${genre}%`)
       .limit(20) as { data: BandRow[] | null; error: any };
 
@@ -164,16 +164,12 @@ export const metalServerApi = {
   async getAllBands(): Promise<Band[]> {
     const { data, error } = await (supabase as any)
       .from('bands')
-      .select('*', { next: { tags: ['bands'], revalidate: 86400 } }) // Cache 24h
-      as { data: BandRow[] | null; error: any };
+      .select('*') as { data: BandRow[] | null; error: any };
 
     if (error || !data) return [];
     return data.map(mapRowToBand);
   },
 
-  // ─────────────────────────────────────────────────────
-  // 🛡️ CORRECTION MAJEURE : Comptage précis et inclusif
-  // ─────────────────────────────────────────────────────
   async getGenrePillarsStats(): Promise<GenrePillarStats[]> {
     const pillars: GamificationPillar[] = [
       'Black Metal', 'Death Metal', 'Heavy Metal', 'Thrash Metal',
@@ -183,10 +179,9 @@ export const metalServerApi = {
     const result: GenrePillarStats[] = [];
 
     for (const pillar of pillars) {
-      // On récupère TOUTES les lignes de ce pilier (range large pour éviter la limite PostgREST)
       const { data, error } = await (supabase as any)
         .from('bands')
-        .select('genre, genre_pillar', { next: { tags: ['bands', 'stats'], revalidate: 86400 } })
+        .select('genre, genre_pillar')
         .eq('genre_pillar', pillar)
         .range(0, 100000) as { 
           data: Array<{ genre: string | null; genre_pillar: string | null }> | null; 
@@ -201,7 +196,6 @@ export const metalServerApi = {
       const subgenresMap = new Map<string, number>();
       
       for (const band of data) {
-        // ✅ Inclusif : Si le genre est null/vide, on le compte dans "Non catégorisé"
         const genre = (band.genre && band.genre.trim() !== '') ? band.genre : 'Non catégorisé';
         subgenresMap.set(genre, (subgenresMap.get(genre) || 0) + 1);
       }
@@ -210,7 +204,6 @@ export const metalServerApi = {
         .map(([name, count]) => ({ name, count }))
         .sort((a, b) => b.count - a.count);
 
-      // Le total du pilier est la somme exacte de tous ses sous-genres (y compris "Non catégorisé")
       const total = subgenres.reduce((sum, s) => sum + s.count, 0);
 
       result.push({
@@ -223,20 +216,15 @@ export const metalServerApi = {
     return result.sort((a, b) => b.count - a.count);
   },
 
-  // ─────────────────────────────────────────────────────
-  // 🛡️ CORRECTION DÉFINITIVE : Utilisation de .range() au lieu de .limit()
-  // ─────────────────────────────────────────────────────
   async getBandsByPillar(pillar: string, subgenre?: string): Promise<Band[]> {
     let query = (supabase as any)
       .from('bands')
-      .select('*', { next: { tags: ['bands', `pillar-${pillar}`], revalidate: 86400 } });
+      .select('*')
+      .eq('genre_pillar', pillar);
 
     if (subgenre) {
-      // Si on filtre par sous-genre, une limite de 1000 est largement suffisante
       query = query.eq('genre', subgenre).order('listeners', { ascending: false }).limit(1000);
     } else {
-      // ✅ CORRECTION : .range() est la méthode fiable pour bypasser la limite de 1000 de PostgREST
-      // On récupère jusqu'à 5000 groupes, ce qui couvre largement tes 1326 groupes Heavy Metal
       query = query.order('listeners', { ascending: false }).range(0, 5000);
     }
 
@@ -260,7 +248,7 @@ export const metalServerApi = {
   }> {
     const { data, error } = await (supabase as any)
       .from('reviews')
-      .select('*', { next: { tags: ['bands', `band-${bandId}`, 'reviews'], revalidate: 60 } }) // Cache 1min pour les avis
+      .select('*')
       .eq('band_id', bandId)
       .order('created_at', { ascending: false }) as { data: Review[] | null; error: any };
 
@@ -304,7 +292,7 @@ export const metalServerApi = {
   async getQuizQuestions(pillar?: string, limit: number = 5): Promise<QuizQuestion[]> {
     let query = (supabase as any)
       .from('quiz_questions')
-      .select('*', { next: { tags: ['quiz'], revalidate: 3600 } }) // Cache 1h pour le quiz
+      .select('*')
       .limit(limit);
 
     if (pillar) query = query.eq('pillar_id', pillar);
@@ -336,7 +324,7 @@ export const metalServerApi = {
   async getTopBands(limit: number = 50): Promise<Band[]> {
     const { data, error } = await (supabase as any)
       .from('bands')
-      .select('*', { next: { tags: ['bands', 'top-bands'], revalidate: 3600 } }) // Cache 1h
+      .select('*')
       .order('listeners', { ascending: false })
       .limit(limit) as { data: BandRow[] | null; error: any };
 
@@ -347,7 +335,7 @@ export const metalServerApi = {
   async getBandsWithFrenchBio(limit: number = 50): Promise<Band[]> {
     const { data, error } = await (supabase as any)
       .from('bands')
-      .select('*', { next: { tags: ['bands', 'french-bio'], revalidate: 86400 } }) // Cache 24h
+      .select('*')
       .eq('bio_lang', 'fr')
       .order('listeners', { ascending: false })
       .limit(limit) as { data: BandRow[] | null; error: any };
@@ -359,7 +347,7 @@ export const metalServerApi = {
   async getBandsWithVerifiedCountry(limit: number = 50): Promise<Band[]> {
     const { data, error } = await (supabase as any)
       .from('bands')
-      .select('*', { next: { tags: ['bands', 'verified-country'], revalidate: 86400 } }) // Cache 24h
+      .select('*')
       .eq('country_source', 'musicbrainz')
       .order('listeners', { ascending: false })
       .limit(limit) as { data: BandRow[] | null; error: any };
