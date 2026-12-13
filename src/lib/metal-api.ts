@@ -101,14 +101,14 @@ export interface QuizQuestion {
 }
 
 // ═══════════════════════════════════════════════════════════
-// API DES GROUPES
+// API DES GROUPES (Optimisée pour ISR)
 // ═══════════════════════════════════════════════════════════
 
 export const metalServerApi = {
   async getBand(id: number): Promise<Band | null> {
     const { data, error } = await (supabase as any)
       .from('bands')
-      .select('*')
+      .select('*', { next: { tags: ['bands', `band-${id}`], revalidate: 86400 } })
       .eq('id', id)
       .single() as { data: BandRow | null; error: any };
 
@@ -119,7 +119,7 @@ export const metalServerApi = {
   async getBandAlbums(bandId: number): Promise<Album[]> {
     const { data, error } = await (supabase as any)
       .from('albums')
-      .select('*')
+      .select('*', { next: { tags: ['bands', `band-${bandId}`, 'albums'], revalidate: 86400 } })
       .eq('band_id', bandId)
       .order('year', { ascending: false }) as { data: AlbumRow[] | null; error: any };
 
@@ -130,7 +130,7 @@ export const metalServerApi = {
   async getBandMembers(bandId: number): Promise<BandMember[]> {
     const { data, error } = await (supabase as any)
       .from('members')
-      .select('*')
+      .select('*', { next: { tags: ['bands', `band-${bandId}`, 'members'], revalidate: 86400 } })
       .eq('band_id', bandId)
       .order('is_active', { ascending: false })
       .order('role', { ascending: true }) as { data: BandMemberRow[] | null; error: any };
@@ -142,7 +142,7 @@ export const metalServerApi = {
   async searchBands(query: string): Promise<Band[]> {
     const { data, error } = await (supabase as any)
       .from('bands')
-      .select('*')
+      .select('*', { next: { tags: ['bands'], revalidate: 3600 } }) // Cache 1h pour la recherche
       .ilike('name', `%${query}%`)
       .limit(20) as { data: BandRow[] | null; error: any };
 
@@ -153,7 +153,7 @@ export const metalServerApi = {
   async getBandsByGenre(genre: string): Promise<Band[]> {
     const { data, error } = await (supabase as any)
       .from('bands')
-      .select('*')
+      .select('*', { next: { tags: ['bands'], revalidate: 3600 } })
       .ilike('genre', `%${genre}%`)
       .limit(20) as { data: BandRow[] | null; error: any };
 
@@ -164,7 +164,8 @@ export const metalServerApi = {
   async getAllBands(): Promise<Band[]> {
     const { data, error } = await (supabase as any)
       .from('bands')
-      .select('*') as { data: BandRow[] | null; error: any };
+      .select('*', { next: { tags: ['bands'], revalidate: 86400 } }) // Cache 24h
+      as { data: BandRow[] | null; error: any };
 
     if (error || !data) return [];
     return data.map(mapRowToBand);
@@ -185,7 +186,7 @@ export const metalServerApi = {
       // On récupère TOUTES les lignes de ce pilier (range large pour éviter la limite PostgREST)
       const { data, error } = await (supabase as any)
         .from('bands')
-        .select('genre, genre_pillar')
+        .select('genre, genre_pillar', { next: { tags: ['bands', 'stats'], revalidate: 86400 } })
         .eq('genre_pillar', pillar)
         .range(0, 100000) as { 
           data: Array<{ genre: string | null; genre_pillar: string | null }> | null; 
@@ -228,8 +229,7 @@ export const metalServerApi = {
   async getBandsByPillar(pillar: string, subgenre?: string): Promise<Band[]> {
     let query = (supabase as any)
       .from('bands')
-      .select('*')
-      .eq('genre_pillar', pillar);
+      .select('*', { next: { tags: ['bands', `pillar-${pillar}`], revalidate: 86400 } });
 
     if (subgenre) {
       // Si on filtre par sous-genre, une limite de 1000 est largement suffisante
@@ -260,7 +260,7 @@ export const metalServerApi = {
   }> {
     const { data, error } = await (supabase as any)
       .from('reviews')
-      .select('*')
+      .select('*', { next: { tags: ['bands', `band-${bandId}`, 'reviews'], revalidate: 60 } }) // Cache 1min pour les avis
       .eq('band_id', bandId)
       .order('created_at', { ascending: false }) as { data: Review[] | null; error: any };
 
@@ -304,7 +304,7 @@ export const metalServerApi = {
   async getQuizQuestions(pillar?: string, limit: number = 5): Promise<QuizQuestion[]> {
     let query = (supabase as any)
       .from('quiz_questions')
-      .select('*')
+      .select('*', { next: { tags: ['quiz'], revalidate: 3600 } }) // Cache 1h pour le quiz
       .limit(limit);
 
     if (pillar) query = query.eq('pillar_id', pillar);
@@ -336,7 +336,7 @@ export const metalServerApi = {
   async getTopBands(limit: number = 50): Promise<Band[]> {
     const { data, error } = await (supabase as any)
       .from('bands')
-      .select('*')
+      .select('*', { next: { tags: ['bands', 'top-bands'], revalidate: 3600 } }) // Cache 1h
       .order('listeners', { ascending: false })
       .limit(limit) as { data: BandRow[] | null; error: any };
 
@@ -347,7 +347,7 @@ export const metalServerApi = {
   async getBandsWithFrenchBio(limit: number = 50): Promise<Band[]> {
     const { data, error } = await (supabase as any)
       .from('bands')
-      .select('*')
+      .select('*', { next: { tags: ['bands', 'french-bio'], revalidate: 86400 } }) // Cache 24h
       .eq('bio_lang', 'fr')
       .order('listeners', { ascending: false })
       .limit(limit) as { data: BandRow[] | null; error: any };
@@ -359,7 +359,7 @@ export const metalServerApi = {
   async getBandsWithVerifiedCountry(limit: number = 50): Promise<Band[]> {
     const { data, error } = await (supabase as any)
       .from('bands')
-      .select('*')
+      .select('*', { next: { tags: ['bands', 'verified-country'], revalidate: 86400 } }) // Cache 24h
       .eq('country_source', 'musicbrainz')
       .order('listeners', { ascending: false })
       .limit(limit) as { data: BandRow[] | null; error: any };
