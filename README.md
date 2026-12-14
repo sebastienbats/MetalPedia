@@ -2,7 +2,7 @@
 
 # 🤘 MetalPedia
 
-### L'encyclopédie interactive du Metal avec gamification épique
+### L'encyclopédie Métal avec gamification épique
 
 [![Next.js](https://img.shields.io/badge/Next.js-15.1-black?logo=next.js)](https://nextjs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.3-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
