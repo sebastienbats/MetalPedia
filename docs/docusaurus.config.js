@@ -1,11 +1,22 @@
+// 🎯 Détection automatique du préfixe de langue/version injecté par Read the Docs
+// - READTHEDOCS_LANGUAGE : "fr", "en", etc. (défini dans les paramètres RTD)
+// - READTHEDOCS_VERSION : "latest", "stable", etc.
+const rtdLanguage = process.env.READTHEDOCS_LANGUAGE || "fr";
+const rtdVersion = process.env.READTHEDOCS_VERSION || "latest";
+
 module.exports = {
   title: "MetalPedia",
   tagline: "Documentation",
   url: "https://metalpedia.readthedocs.io",
-  baseUrl: "/fr/latest/", // Note : Read the Docs gère souvent ce préfixe automatiquement. Si tu as des soucis d'images, essaie "/"
-  onBrokenLinks: "warn",
   
-  // ✅ CORRECTION DU WARNING : Déplacement de onBrokenMarkdownLinks ici
+  // ✅ baseUrl dynamique : s'adapte automatiquement à la langue configurée sur RTD
+  // Résultat local : "/fr/latest/"
+  // Résultat si tu passes en anglais sur RTD : "/en/latest/"
+  baseUrl: `/${rtdLanguage}/${rtdVersion}/`,
+
+  onBrokenLinks: "warn",
+
+  // ✅ Correction du warning de dépréciation (Docusaurus v4)
   markdown: {
     hooks: {
       onBrokenMarkdownLinks: "warn",
@@ -24,27 +35,18 @@ module.exports = {
     ],
   ],
 
-  // ✅ CONFIGURATION DU PLUGIN TYPEDOC (Pour la génération automatique de l'API)
+  // ✅ Configuration du plugin TypeDoc
   plugins: [
     [
       "docusaurus-plugin-typedoc",
       {
-        // Chemin vers ton fichier API (remonte d'un cran avec ../ car le config est dans le dossier docs/)
         entryPoints: ["../src/lib/metal-api.ts"],
-        
-        // Chemin vers ton tsconfig.json à la racine du projet
         tsconfig: "../tsconfig.json",
-        
-        // Dossier de sortie où TypeDoc va générer les fichiers Markdown
         out: "docs/api",
-        
-        // Configuration de la barre latérale (Sidebar)
         sidebar: {
           categoryLabel: "API Reference",
           position: 2,
         },
-        
-        // Options pour nettoyer et sécuriser la sortie
         excludePrivate: true,
         excludeProtected: true,
         excludeInternal: true,
