@@ -10,8 +10,6 @@ module.exports = {
   url: "https://metalpedia.readthedocs.io",
   
   // ✅ baseUrl dynamique : s'adapte automatiquement à la langue configurée sur RTD
-  // Résultat local : "/fr/latest/"
-  // Résultat si tu passes en anglais sur RTD : "/en/latest/"
   baseUrl: `/${rtdLanguage}/${rtdVersion}/`,
 
   onBrokenLinks: "warn",
@@ -30,7 +28,8 @@ module.exports = {
         docs: {
           path: "docs",
           routeBasePath: "/",
-          sidebarId: "docsSidebar", // ✅ AJOUT : Utilise la sidebar personnalisée de sidebars.js
+          // ✅ RETIRÉ : sidebarId n'existe pas dans Docusaurus
+          // Docusaurus charge automatiquement sidebars.js s'il existe à côté de ce fichier
         },
       },
     ],
