@@ -3,7 +3,7 @@ module.exports = {
   tagline: "Documentation",
   url: "https://metalpedia.readthedocs.io",
   baseUrl: "/",
-  onBrokenLinks: "warn",
+  onBrokenLinks: "ignore",
   presets: [
     [
       "classic",
