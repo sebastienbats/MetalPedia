@@ -103,7 +103,11 @@ export interface QuizQuestion {
 // ═══════════════════════════════════════════════════════════
 // API DES GROUPES
 // ═══════════════════════════════════════════════════════════
-
+/**
+   * Récupère les détails complets d'un groupe de metal.
+   * @param id - L'identifiant numérique du groupe
+   * @returns L'objet Band ou null si introuvable
+   */
 export const metalServerApi = {
   async getBand(id: number): Promise<Band | null> {
     const { data, error } = await (supabase as any)
@@ -115,7 +119,10 @@ export const metalServerApi = {
     if (error || !data) return null;
     return mapRowToBand(data);
   },
-
+  /**
+   * Récupère la discographie d'un groupe.
+   * @param bandId - L'ID du groupe
+   */
   async getBandAlbums(bandId: number): Promise<Album[]> {
     const { data, error } = await (supabase as any)
       .from('albums')
