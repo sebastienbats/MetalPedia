@@ -1,0 +1,10 @@
+```json
+{
+  "label": "🎨 Design System",
+  "position": 3,
+  "link": {
+    "type": "generated-index",
+    "description": "Les tokens de design de MetalPedia : couleurs, typographie, composants."
+  }
+}
+```
