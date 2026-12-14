@@ -2,7 +2,7 @@ module.exports = {
   title: "MetalPedia",
   tagline: "Documentation",
   url: "https://metalpedia.readthedocs.io",
-  baseUrl: "/en/latest/", // Note : Read the Docs gère souvent ce préfixe automatiquement. Si tu as des soucis d'images, essaie "/"
+  baseUrl: "/fr/latest/", // Note : Read the Docs gère souvent ce préfixe automatiquement. Si tu as des soucis d'images, essaie "/"
   onBrokenLinks: "warn",
   
   // ✅ CORRECTION DU WARNING : Déplacement de onBrokenMarkdownLinks ici
