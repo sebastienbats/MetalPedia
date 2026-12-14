@@ -1,10 +1,12 @@
 {
-  "name": "Readthedocs",
-  "version": "1.0.0",
-  "type": "module",
-  "exports": "./index.js",
+  "name": "metalpedia-docs",
   "scripts": {
-    "start": "node --env-file=.env --watch index.js"
+    "docusaurus": "docusaurus",
+    "build": "docusaurus build",
+    "start": "docusaurus start"
   },
-  "engines": { "node": ">=22" }
+  "dependencies": {
+    "@docusaurus/core": "^3.0.0",
+    "@docusaurus/preset-classic": "^3.0.0"
+  }
 }   
