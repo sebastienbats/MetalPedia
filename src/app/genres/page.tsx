@@ -11,7 +11,7 @@ export const metadata = {
 
 // ✅ OPTIMISATION : Réactivation du cache ISR (régénération toutes les heures)
 // pour des performances optimales maintenant que la limite Supabase est corrigée.
-export const revalidate = 3600;
+export const revalidate = 0;
 
 export default async function GenresPage() {
   const pillarsStats = await metalServerApi.getGenrePillarsStats();
