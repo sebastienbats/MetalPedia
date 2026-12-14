@@ -12,6 +12,7 @@ module.exports = {
         docs: {
           path: "docs",
           routeBasePath: "/",
+          homepage: "intro",
         },
       },
     ],
