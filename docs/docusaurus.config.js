@@ -2,7 +2,7 @@ module.exports = {
   title: "MetalPedia",
   tagline: "Documentation",
   url: "https://metalpedia.readthedocs.io",
-  baseUrl: "/",
+  baseUrl: "/en/latest/",
   onBrokenLinks: "warn",
   onBrokenMarkdownLinks: "warn",  // ← clé
   presets: [
