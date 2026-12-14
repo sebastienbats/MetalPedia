@@ -20,5 +20,19 @@ dataset_export/
 *.parquet
 public/sw.js
 public/workbox-*.js
-# Documentation générée par TypeDoc
+
+# ═══════════════════════════════════════════════════════════
+# DOCS (Docusaurus + TypeDoc)
+# ═══════════════════════════════════════════════════════════
+
+# Dépendances du sous-projet Docusaurus
+docs/node_modules/
+docs/.docusaurus/
+
+# Fichiers générés automatiquement par TypeDoc (ne pas committer)
+# Ils seront régénérés à chaque build par Read the Docs
 docs/api/
+
+# Build de Docusaurus
+docs/build/
+docs/.cache-loader/
