@@ -14,7 +14,7 @@
 
 **Explorez les groupes de metal, gagnez de l'XP, collectionnez des reliques et devenez le DIEU DU METALVERSE.**
 
-[Demo](https://metalpedia.vercel.app) • [Documentation](#-fonctionnalités-implémentées) • [Contribuer](#-contribuer)
+[Demo](https://metalpedia.vercel.app) • [Documentation](https://metalpedia.readthedocs.io/) • [Contribuer](https://metalpedia.readthedocs.io/fr/latest/guide/contribution)
 
 </div>
 
