@@ -28,40 +28,31 @@ module.exports = {
     ],
   ],
 
-  // ✅ Configuration du plugin TypeDoc (corrigée pour v1.4+)
+  // ✅ Configuration du plugin TypeDoc (options valides uniquement)
   plugins: [
     [
       "docusaurus-plugin-typedoc",
       {
-        // Fichier cible UNIQUE (ne scanne PAS tout src/)
         entryPoints: ["../src/lib/metal-api.ts"],
         tsconfig: "../tsconfig.json",
-        
-        // Dossier de sortie
         out: "docs/api",
         
-        // ✅ NOUVEAU : Ignore les erreurs TypeScript du projet Next.js
-        // (car les dépendances next, react, etc. ne sont pas dans docs/node_modules)
+        // ✅ Options valides pour ignorer les erreurs TS du projet Next.js
         skipErrorChecking: true,
-        
-        // ✅ NOUVEAU : Ne suit pas les imports externes
         excludeExternals: true,
         
-        // ✅ NOUVEAU : Génère une page d'index pour la catégorie
-        entryDocument: "index.md",
-        
-        // ✅ NOUVEAU : Options de nettoyage
+        // ✅ Options de nettoyage
         excludePrivate: true,
         excludeProtected: true,
         excludeInternal: true,
         cleanOutputDir: true,
         
-        // ✅ NOUVEAU : Thème Markdown pour Docusaurus
+        // ✅ Plugin Markdown pour Docusaurus
         plugin: ["typedoc-plugin-markdown"],
         
-        // ✅ NOUVEAU : Options du thème Markdown
+        // ✅ Option valide (remplace hideInPageTOC)
+        hidePageTitle: false,
         hideBreadcrumbs: false,
-        hideInPageTOC: false,
       },
     ],
   ],
