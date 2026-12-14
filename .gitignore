@@ -20,3 +20,5 @@ dataset_export/
 *.parquet
 public/sw.js
 public/workbox-*.js
+# Documentation générée par TypeDoc
+docs/api/
