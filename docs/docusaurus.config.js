@@ -30,6 +30,7 @@ module.exports = {
         docs: {
           path: "docs",
           routeBasePath: "/",
+          sidebarId: "docsSidebar", // ✅ AJOUT : Utilise la sidebar personnalisée de sidebars.js
         },
       },
     ],
