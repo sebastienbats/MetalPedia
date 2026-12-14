@@ -24,3 +24,9 @@ git checkout -b feature/ma-fonctionnalite
 git commit -m "feat: description claire"
 git push origin feature/ma-fonctionnalite
 ```
+
+## Standards de code
+
+- TypeScript strict
+- ESLint + Prettier
+- Tests unitaires sur les utilitaires
